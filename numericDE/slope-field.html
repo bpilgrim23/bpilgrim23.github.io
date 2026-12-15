@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Slope Field Plotter</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --panel-border: #334155;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --accent-2: #f472b6;
+    --error: #f87171;
+    --ok: #4ade80;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+  }
+  header {
+    padding: 18px 24px 6px;
+  }
+  header h1 {
+    margin: 0 0 4px;
+    font-size: 1.35rem;
+    font-weight: 600;
+    letter-spacing: 0.3px;
+  }
+  header p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+  .layout {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    padding: 16px 24px 24px;
+    align-items: flex-start;
+  }
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 12px;
+    padding: 16px;
+  }
+  .controls {
+    flex: 0 0 320px;
+    max-width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .field label {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    margin-bottom: 6px;
+  }
+  input[type="text"], input[type="number"] {
+    width: 100%;
+    background: #0b1220;
+    border: 1px solid var(--panel-border);
+    border-radius: 8px;
+    color: var(--text);
+    font-size: 0.95rem;
+    padding: 8px 10px;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  input:focus { border-color: var(--accent); }
+  input::placeholder { color: #475569; }
+  .bounds-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .bounds-grid .cell label {
+    font-size: 0.72rem;
+    margin-bottom: 4px;
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .point-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .slider-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .slider-row input[type="range"] { flex: 1; accent-color: var(--accent); }
+  .slider-row .val {
+    font-variant-numeric: tabular-nums;
+    font-size: 0.85rem;
+    color: var(--muted);
+    min-width: 28px;
+    text-align: right;
+  }
+  button {
+    background: var(--accent);
+    color: #082032;
+    font-weight: 700;
+    font-size: 0.95rem;
+    border: none;
+    border-radius: 8px;
+    padding: 10px 14px;
+    cursor: pointer;
+    transition: filter 0.15s;
+  }
+  button:hover { filter: brightness(1.1); }
+  button:disabled { opacity: 0.55; cursor: default; filter: none; }
+  .button-row {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .button-row > button { flex: 1 1 140px; }
+  button.secondary {
+    background: transparent;
+    color: var(--accent);
+    border: 1px solid var(--accent);
+  }
+  button.secondary:hover { background: rgba(56,189,248,0.12); filter: none; }
+  .status {
+    font-size: 0.85rem;
+    min-height: 1.2em;
+    line-height: 1.4;
+  }
+  .status.ok { color: var(--ok); }
+  .status.err { color: var(--error); }
+  .point-result {
+    background: #0b1220;
+    border: 1px solid var(--panel-border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 0.92rem;
+    line-height: 1.5;
+  }
+  .point-result .big {
+    font-size: 1.05rem;
+    font-weight: 700;
+    color: var(--accent-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .plot-area {
+    flex: 1 1 480px;
+    min-width: 300px;
+    position: relative;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    border-radius: 10px;
+    background: #0b1220;
+    border: 1px solid var(--panel-border);
+  }
+  .hint {
+    font-size: 0.78rem;
+    color: var(--muted);
+    margin-top: 6px;
+    line-height: 1.5;
+  }
+  code {
+    background: #0b1220;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-size: 0.85em;
+    color: #a5f3fc;
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Slope Field Plotter</h1>
+  <p>Direction field for dy/dx = f(x, y) — all vectors are drawn with the same length.</p>
+</header>
+
+<div class="layout">
+  <div class="panel controls">
+    <div class="field">
+      <label for="formula">dy/dx = f(x, y)</label>
+      <input type="text" id="formula" value="x^2 - y" spellcheck="false" autocomplete="off">
+      <div class="hint">
+        Use <code>x</code>, <code>y</code>, <code>^</code> for exponents.
+        Allowed: <code>sin cos tan asin acos atan sinh cosh tanh sqrt abs exp ln log log10 log2 pi e</code>
+        (<code>ln</code>/<code>log</code> are natural log).
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Display rectangle</label>
+      <div class="bounds-grid">
+        <div class="cell">
+          <label for="xmin">x min</label>
+          <input type="number" id="xmin" value="-5" step="any">
+        </div>
+        <div class="cell">
+          <label for="xmax">x max</label>
+          <input type="number" id="xmax" value="5" step="any">
+        </div>
+        <div class="cell">
+          <label for="ymin">y min</label>
+          <input type="number" id="ymin" value="-5" step="any">
+        </div>
+        <div class="cell">
+          <label for="ymax">y max</label>
+          <input type="number" id="ymax" value="5" step="any">
+        </div>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Point to examine <span style="font-weight:400;text-transform:none">(optional)</span></label>
+      <div class="point-row">
+        <input type="number" id="px" value="1" step="any" placeholder="x₀">
+        <input type="number" id="py" value="2" step="any" placeholder="y₀">
+      </div>
+      <div class="hint">Leave blank to skip the point. The slope at the point is shown here and marked on the plot.</div>
+      <div style="height:8px"></div>
+      <div class="point-result" id="pointResult" hidden></div>
+    </div>
+
+    <div class="field">
+      <label>Vector grid density</label>
+      <div class="slider-row">
+        <input type="range" id="density" min="5" max="60" value="24">
+        <span class="val" id="densityVal">24</span>
+      </div>
+    </div>
+
+    <div class="button-row">
+      <button id="drawBtn">Draw slope field</button>
+      <button id="exportBtn" class="secondary" title="Save the plot shown on the page as a PNG image">Export PNG</button>
+    </div>
+    <div class="hint">Export saves the plot exactly as displayed, at screen resolution.</div>
+    <div class="status" id="status"></div>
+  </div>
+
+  <div class="panel plot-area">
+    <canvas id="canvas"></canvas>
+  </div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+  const canvas = $("canvas");
+  const ctx = canvas.getContext("2d");
+
+  // ---------- Formula compilation ----------
+  const FN_MAP = {
+    sin: "Math.sin", cos: "Math.cos", tan: "Math.tan",
+    asin: "Math.asin", acos: "Math.acos", atan: "Math.atan",
+    sinh: "Math.sinh", cosh: "Math.cosh", tanh: "Math.tanh",
+    sqrt: "Math.sqrt", abs: "Math.abs", exp: "Math.exp",
+    ln: "Math.log", log: "Math.log", log10: "Math.log10", log2: "Math.log2"
+  };
+
+  // Replaces a function call name with its Math.* equivalent,
+  // but only when immediately followed by "(" (or end of string,
+  // which will fail evaluation with a clear error anyway).
+  function replaceNames(expr) {
+    // Sort names longest-first so log10 is not clobbered by log.
+    const names = Object.keys(FN_MAP).sort((a, b) => b.length - a.length);
+    const pattern = new RegExp("\\b(" + names.join("|") + ")\\s*(?=\\()", "gi");
+    expr = expr.replace(pattern, (m) => FN_MAP[m.toLowerCase()]);
+    expr = expr.replace(/\bpi\b/gi, "Math.PI");
+    expr = expr.replace(/\be\b/g, "Math.E");
+    return expr;
+  }
+
+  function compileFormula(src) {
+    let expr = String(src).trim();
+    if (!expr) throw new Error("Formula is empty.");
+    if (expr.includes(";") || expr.includes("[") || expr.includes("]")) {
+      throw new Error("Formula contains disallowed characters.");
+    }
+    // ^ -> ** (JS exponentiation)
+    expr = expr.replace(/\^/g, "**");
+    expr = replaceNames(expr);
+    // Whitelist check: only math tokens allowed.
+    if (!/^[A-Za-z0-9+\-*/%().,\s]*$/.test(expr)) {
+      throw new Error("Formula contains disallowed characters.");
+    }
+    let fn;
+    try {
+      fn = new Function("x", "y", '"use strict"; return (' + expr + ');');
+    } catch (err) {
+      throw new Error("Could not parse formula: " + err.message);
+    }
+    // Test-evaluate to surface syntax problems early.
+    fn(0.123, -0.456);
+    return fn;
+  }
+
+  // ---------- Coordinate mapping ----------
+  function makeMapper(w, h, xmin, xmax, ymin, ymax) {
+    const xs = w / (xmax - xmin);
+    const ys = h / (ymax - ymin);
+    return {
+      toPx: (x, y) => [(x - xmin) * xs, h - (y - ymin) * ys],
+      toData: (px, py) => [xmin + px / xs, ymin + (h - py) / ys],
+      angleForSlope: (m) => Math.atan2(-m * ys, xs) // screen-space direction
+    };
+  }
+
+  // ---------- Drawing ----------
+  function drawArrow(cx, cy, angle, len, color, width, arrowhead) {
+    const dx = Math.cos(angle) * len, dy = Math.sin(angle) * len;
+    const x1 = cx - dx / 2, y1 = cy - dy / 2;
+    const x2 = cx + dx / 2, y2 = cy + dy / 2;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+    if (arrowhead) {
+      const a = 0.42, hl = Math.min(12, len * 0.45);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(x2, y2);
+      ctx.lineTo(x2 - hl * Math.cos(angle - a), y2 - hl * Math.sin(angle - a));
+      ctx.lineTo(x2 - hl * Math.cos(angle + a), y2 - hl * Math.sin(angle + a));
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  function drawAxes(m, w, h) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(148,163,184,0.35)";
+    ctx.fillStyle = "rgba(148,163,184,0.85)";
+    ctx.lineWidth = 1;
+    ctx.font = "11px 'Segoe UI', sans-serif";
+    // x = 0
+    if (0 >= m.xmin && 0 <= m.xmax) {
+      const [px] = m.toPx(0, 0);
+      ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, h); ctx.stroke();
+    }
+    // y = 0
+    if (0 >= m.ymin && 0 <= m.ymax) {
+      const [, py] = m.toPx(0, 0);
+      ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(w, py); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function render() {
+    const statusEl = $("status");
+    const resultEl = $("pointResult");
+    statusEl.className = "status";
+    statusEl.textContent = "";
+    resultEl.hidden = true;
+    resultEl.textContent = "";
+
+    // Read + validate bounds
+    const xmin = parseFloat($("xmin").value);
+    const xmax = parseFloat($("xmax").value);
+    const ymin = parseFloat($("ymin").value);
+    const ymax = parseFloat($("ymax").value);
+    if (![xmin, xmax, ymin, ymax].every(Number.isFinite)) {
+      fail("Bounds must all be numbers.");
+      return false;
+    }
+    if (xmax <= xmin || ymax <= ymin) {
+      fail("Need x_max > x_min and y_max > y_min.");
+      return false;
+    }
+
+    let f;
+    try {
+      f = compileFormula($("formula").value);
+    } catch (err) {
+      fail(err.message);
+      return false;
+    }
+
+    // Canvas sizing (device-pixel aware)
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const w = Math.max(200, Math.floor(rect.width));
+    const h = Math.max(220, Math.min(900, Math.floor(w * 0.72)));
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+    canvas.style.height = h + "px";
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const m = makeMapper(w, h, xmin, xmax, ymin, ymax);
+    m.xmin = xmin; m.xmax = xmax; m.ymin = ymin; m.ymax = ymax;
+
+    // Background
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = "#0b1220";
+    ctx.fillRect(0, 0, w, h);
+    drawAxes(m, w, h);
+
+    // Grid of vectors
+    const cols = parseInt($("density").value, 10);
+    const rows = Math.max(4, Math.round(cols * h / w));
+    const cellW = w / cols, cellH = h / rows;
+    const L = 0.62 * Math.min(cellW, cellH); // uniform vector length
+
+    const vecColor = "rgba(125,211,252,0.9)";
+    for (let i = 0; i < cols; i++) {
+      for (let j = 0; j < rows; j++) {
+        const x = xmin + (i + 0.5) * (xmax - xmin) / cols;
+        const y = ymin + (j + 0.5) * (ymax - ymin) / rows;
+        let val;
+        try { val = f(x, y); } catch (e) { continue; }
+        if (typeof val !== "number" || !Number.isFinite(val)) continue;
+        const [cx, cy] = m.toPx(x, y);
+        drawArrow(cx, cy, m.angleForSlope(val), L, vecColor, 1.4, false);
+      }
+    }
+
+    // Point examination
+    const pxIn = $("px").value.trim();
+    const pyIn = $("py").value.trim();
+    if (pxIn !== "" && pyIn !== "") {
+      const x0 = parseFloat(pxIn), y0 = parseFloat(pyIn);
+      if (Number.isFinite(x0) && Number.isFinite(y0)) {
+        let v0;
+        try { v0 = f(x0, y0); } catch (e) { v0 = NaN; }
+        if (Number.isFinite(v0)) {
+          const [cx, cy] = m.toPx(x0, y0);
+          const inBounds = x0 >= xmin && x0 <= xmax && y0 >= ymin && y0 <= ymax;
+          const big = L * 1.5;
+          drawArrow(cx, cy, m.angleForSlope(v0), big, "#f472b6", 2.4, true);
+          // Label
+          const label = "(" + formatNum(x0) + ", " + formatNum(y0) + ")  dy/dx = " + formatNum(v0);
+          ctx.font = "600 13px 'Segoe UI', sans-serif";
+          const tw = ctx.measureText(label).width;
+          let lx = cx + 12, ly = cy - 12;
+          if (lx + tw + 8 > w) lx = cx - tw - 20;
+          if (ly - 16 < 0) ly = cy + 24;
+          ctx.fillStyle = "rgba(15,23,42,0.85)";
+          ctx.fillRect(lx - 6, ly - 14, tw + 12, 20);
+          ctx.fillStyle = "#f9a8d4";
+          ctx.fillText(label, lx, ly);
+        }
+        resultEl.hidden = false;
+        resultEl.innerHTML = Number.isFinite(v0)
+          ? "At <b>(" + formatNum(x0) + ", " + formatNum(y0) + ")</b>:<br>dy/dx = <span class='big'>" + formatNum(v0) + "</span>" +
+            (v0 === 0 ? " <span style='color:var(--muted)'>(horizontal tangent)</span>" : "")
+          : "At <b>(" + formatNum(x0) + ", " + formatNum(y0) + ")</b>:<br>dy/dx is <span class='big'>undefined / infinite</span>";
+      } else {
+        fail("Point coordinates must be numbers.");
+        return false;
+      }
+    }
+
+    statusEl.classList.add("ok");
+    statusEl.textContent = "Slope field drawn: " + (cols * rows) + " vectors.";
+    return true;
+  }
+
+  function fail(msg) {
+    const s = $("status");
+    s.className = "status err";
+    s.textContent = msg;
+  }
+
+  function formatNum(v) {
+    if (Number.isInteger(v)) return String(v);
+    return parseFloat(v.toPrecision(6)).toString();
+  }
+
+  // ---------- PNG export ----------
+  function exportFilename() {
+    const formula = String($("formula").value).trim().replace(/\s+/g, "");
+    const slug = formula
+      .replace(/[^A-Za-z0-9.,=-]/g, "_")
+      .slice(0, 40)
+      .replace(/^[.,_=-]+|[.,_=-]+$/g, "");
+    return "slope-field" + (slug ? "-" + slug : "") + ".png";
+  }
+
+  function exportStatus(msg, ok) {
+    const s = $("status");
+    s.className = "status " + (ok ? "ok" : "err");
+    s.textContent = msg;
+  }
+
+  function download(url, revoke) {
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = exportFilename();
+    a.rel = "noopener";
+    a.style.display = "none";
+    document.body.appendChild(a);
+    a.click();
+    // Detach only after the click has been handed off; removing the anchor too
+    // early can cancel the download in some browsers.
+    setTimeout(() => {
+      a.remove();
+      if (revoke) URL.revokeObjectURL(url);
+    }, 4000);
+  }
+
+  function exportPNG() {
+    // Redraw first so the exported image matches the current inputs; render()
+    // already reports the reason when the inputs are invalid.
+    if (!render()) return;
+    if (!canvas.width || !canvas.height) {
+      exportStatus("Nothing to export yet — draw the slope field first.", false);
+      return;
+    }
+
+    const name = exportFilename();
+    const dims = canvas.width + " × " + canvas.height + " px";
+    const succeed = () => exportStatus("Exported " + name + " (" + dims + ").", true);
+
+    // Fallback path: data URL, used when toBlob is missing or yields nothing.
+    const fallback = () => {
+      try {
+        download(canvas.toDataURL("image/png"), false);
+        succeed();
+      } catch (err) {
+        exportStatus("Export failed: " + err.message, false);
+      }
+    };
+
+    if (typeof canvas.toBlob !== "function") { fallback(); return; }
+    try {
+      canvas.toBlob((blob) => {
+        if (!blob) { fallback(); return; }
+        try {
+          download(URL.createObjectURL(blob), true);
+          succeed();
+        } catch (err) {
+          fallback();
+        }
+      }, "image/png");
+    } catch (err) {
+      fallback();
+    }
+  }
+
+  // ---------- Wiring ----------
+  let debounce = null;
+  function schedule() {
+    clearTimeout(debounce);
+    debounce = setTimeout(render, 250);
+  }
+  ["formula", "xmin", "xmax", "ymin", "ymax", "px", "py"].forEach((id) => {
+    $(id).addEventListener("input", schedule);
+  });
+  $("density").addEventListener("input", () => {
+    $("densityVal").textContent = $("density").value;
+    schedule();
+  });
+  $("drawBtn").addEventListener("click", render);
+  $("exportBtn").addEventListener("click", exportPNG);
+  window.addEventListener("resize", schedule);
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bouncy Game!</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "Segoe UI", system-ui, sans-serif;
+    background: #14161f;
+    color: #e8eaf2;
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 16px;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .game-wrap {
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+  }
+  canvas {
+    background: linear-gradient(180deg, #1d2130 0%, #171a26 60%, #101220 100%);
+    border: 1px solid #2d3247;
+    border-radius: 12px;
+    box-shadow: 0 8px 32px rgba(0,0,0,.5);
+    cursor: crosshair;
+    touch-action: none;
+  }
+  .sidebar {
+    width: 250px;
+    background: #1e2230;
+    border: 1px solid #2d3247;
+    border-radius: 12px;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .sidebar h1 {
+    font-size: 22px;
+    letter-spacing: 1px;
+    background: linear-gradient(90deg, #ffd166, #f4845f);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+  .control { display: flex; flex-direction: column; gap: 5px; }
+  .control label { font-size: 12px; color: #aab0c5; text-transform: uppercase; letter-spacing: .5px; }
+  .control input[type="number"] {
+    background: #14161f;
+    border: 1px solid #363d57;
+    color: #e8eaf2;
+    border-radius: 6px;
+    padding: 7px 9px;
+    font-size: 14px;
+    outline: none;
+  }
+  .control input[type="number"]:focus { border-color: #ffd166; }
+  .radio-line {
+    display: flex; align-items: center; gap: 6px;
+    text-transform: none; letter-spacing: 0; font-size: 13px; color: #c6cbdd;
+    cursor: pointer;
+  }
+  .radio-line input { accent-color: #ffd166; cursor: pointer; }
+  button.start-btn {
+    background: linear-gradient(90deg, #ffd166, #f4845f);
+    border: none;
+    color: #1a1207;
+    font-weight: 700;
+    font-size: 15px;
+    padding: 11px;
+    border-radius: 8px;
+    cursor: pointer;
+    letter-spacing: .5px;
+  }
+  button.start-btn:hover { filter: brightness(1.1); }
+  .stats {
+    background: #14161f;
+    border: 1px solid #2d3247;
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 13px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .stats .row { display: flex; justify-content: space-between; }
+  .stats .val { color: #ffd166; font-weight: 600; }
+  .hint { font-size: 11px; color: #7d8398; line-height: 1.5; }
+  .overlay {
+    position: absolute;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 14px;
+    background: rgba(16,18,32,.82);
+    border-radius: 12px;
+    text-align: center;
+    pointer-events: none;
+  }
+  .overlay.show { display: flex; pointer-events: auto; }
+  .overlay h2 { font-size: 42px; letter-spacing: 2px; }
+  .overlay.win h2 { color: #7ee787; text-shadow: 0 0 24px rgba(126,231,135,.6); }
+  .overlay.lose h2 { color: #ff7b72; text-shadow: 0 0 24px rgba(255,123,114,.6); }
+  .overlay p { color: #c6cbdd; max-width: 420px; line-height: 1.5; }
+  .overlay button {
+    background: linear-gradient(90deg, #ffd166, #f4845f);
+    border: none; color: #1a1207; font-weight: 700;
+    padding: 10px 26px; border-radius: 8px; font-size: 15px; cursor: pointer;
+  }
+  .canvas-wrap { position: relative; }
+</style>
+</head>
+<body>
+  <div class="game-wrap">
+    <div class="sidebar">
+      <h1>BOUNCY GAME!</h1>
+      <div class="control">
+        <label>Ball speed mode</label>
+        <label class="radio-line"><input type="radio" name="speedMode" value="fixed" checked> Fixed speed</label>
+        <label class="radio-line"><input type="radio" name="speedMode" value="arrow"> Speed from aim length</label>
+      </div>
+      <div class="control">
+        <label for="inSpeed">Ball Initial Speed</label>
+        <input type="number" id="inSpeed" value="420" min="50" max="2000" step="10">
+      </div>
+      <div class="control">
+        <label for="inBalls">Number of Balls</label>
+        <input type="number" id="inBalls" value="8" min="1" max="50" step="1">
+      </div>
+      <div class="control">
+        <label for="inShapes">Number of Shapes</label>
+        <input type="number" id="inShapes" value="40" min="5" max="150" step="1">
+      </div>
+      <div class="control">
+        <label for="inSize">Shape Size</label>
+        <input type="number" id="inSize" value="34" min="14" max="80" step="2">
+      </div>
+      <div class="control">
+        <label for="inGravity">Gravity Strength</label>
+        <input type="number" id="inGravity" value="700" min="100" max="2200" step="50">
+      </div>
+      <div class="control">
+        <label for="inElasticity">Elasticity Coefficient</label>
+        <input type="number" id="inElasticity" value="0.72" min="0.1" max="1.1" step="0.05">
+      </div>
+      <button class="start-btn" id="startBtn">Start New Game</button>
+      <div class="stats">
+        <div class="row"><span>Balls left</span><span class="val" id="statBalls">–</span></div>
+        <div class="row"><span>Shapes left</span><span class="val" id="statShapes">–</span></div>
+        <div class="row"><span>Shapes popped</span><span class="val" id="statPopped">–</span></div>
+      </div>
+      <div class="hint">
+        Aim: click and drag from the ball, then release to fire.
+        The ball falls with gravity and disappears when it reaches the bottom.
+        Destroy all shapes before you run out of balls.
+        In "Speed from aim length" mode the ball's initial speed is set by
+        how far you drag (clamped between 50 and 1200 px/s).
+      </div>
+    </div>
+    <div class="canvas-wrap">
+      <canvas id="game" width="940" height="520"></canvas>
+      <div class="overlay" id="overlay">
+        <h2 id="overlayTitle"></h2>
+        <p id="overlayText"></p>
+        <button id="overlayBtn">New Game</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+(function () {
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+
+  const START_Y = 46;          // ball spawn row
+  const SHAPE_TOP = 110;       // top of shape field
+  const SHAPE_BOTTOM = H - 90; // bottom of shape field
+
+  // ---------- state ----------
+  let settings = null;
+  let shapes = [];
+  let ball = null;            // {x,y,vx,vy,r}
+  let ballsLeft = 0;
+  let popped = 0;
+  let state = 'idle';         // idle | aiming | flying | win | lose
+  let aim = { active: false, x: 0, y: 0 };
+  let particles = [];
+  let lastTime = 0;
+
+  // ---------- sound ----------
+  // The AudioContext is created lazily on the first user gesture, since browsers
+  // refuse to start a context until then.
+  let audioCtx = null;
+  function ensureAudio() {
+    if (audioCtx) {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      return;
+    }
+    try {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    } catch (e) {
+      audioCtx = null;
+    }
+  }
+
+  // Short bouncy "boing": a pitched tone that dips and quick-decays, with a
+  // little random pitch so repeated hits don't sound identical.
+  function playBounce() {
+    if (!audioCtx || audioCtx.state !== 'running') return;
+    const t = audioCtx.currentTime;
+    const base = 240 + Math.random() * 120;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(base * 1.6, t);
+    osc.frequency.exponentialRampToValueAtTime(base * 0.55, t + 0.11);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.35, t + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(t); osc.stop(t + 0.18);
+  }
+
+  // ---------- DOM ----------
+  const overlay = document.getElementById('overlay');
+  const overlayTitle = document.getElementById('overlayTitle');
+  const overlayText = document.getElementById('overlayText');
+  const overlayBtn = document.getElementById('overlayBtn');
+  const statBalls = document.getElementById('statBalls');
+  const statShapes = document.getElementById('statShapes');
+  const statPopped = document.getElementById('statPopped');
+
+  const TYPES = ['circle', 'triangle', 'rectangle', 'square'];
+  const COLORS = {
+    circle:    ['#ff6b6b', '#ff8787'],
+    triangle:  ['#ffd166', '#ffe29a'],
+    rectangle: ['#4ecdc4', '#7fe3db'],
+    square:    ['#a78bfa', '#c4b5fd']
+  };
+
+  function readSettings() {
+    return {
+      speed:      clamp(parseFloat(document.getElementById('inSpeed').value), 50, 1200, 420),
+      balls:      Math.round(clamp(parseFloat(document.getElementById('inBalls').value), 1, 50, 8)),
+      shapes:     Math.round(clamp(parseFloat(document.getElementById('inShapes').value), 5, 150, 40)),
+      size:       clamp(parseFloat(document.getElementById('inSize').value), 14, 80, 34),
+      gravity:    clamp(parseFloat(document.getElementById('inGravity').value), 100, 2200, 700),
+      elasticity: clamp(parseFloat(document.getElementById('inElasticity').value), 0.1, 0.98, 0.72),
+      speedMode: document.querySelector('input[name="speedMode"]:checked').value
+    };
+  }
+
+  function clamp(v, lo, hi, fallback) {
+    if (isNaN(v)) return fallback;
+    return Math.min(hi, Math.max(lo, v));
+  }
+
+  // ---------- shape generation ----------
+  function makeShapes(count, size) {
+    const list = [];
+    let attempts = 0;
+    while (list.length < count && attempts < count * 60) {
+      attempts++;
+      const type = TYPES[Math.floor(Math.random() * TYPES.length)];
+      const s = size;
+      let w, h, r, verts = null;
+      if (type === 'circle') { r = s * 0.55; w = h = r * 2; }
+      else if (type === 'triangle') {
+        w = s * 1.35; h = s * 1.15; r = Math.max(w, h) * 0.62;
+        verts = triangleVerts(w, h);
+      } else if (type === 'rectangle') {
+        w = s * (1.3 + Math.random() * 0.9); h = s * 0.62; r = Math.hypot(w, h) / 2;
+      } else { // square
+        w = h = s * (0.85 + Math.random() * 0.45); r = Math.hypot(w, h) / 2;
+      }
+      const x = w / 2 + 14 + Math.random() * (W - w - 28);
+      const y = SHAPE_TOP + h / 2 + Math.random() * (SHAPE_BOTTOM - SHAPE_TOP - h);
+      // avoid heavy overlap with previously placed shapes
+      let ok = true;
+      for (const o of list) {
+        const d = Math.hypot(o.x - x, o.y - y);
+        if (d < (o.r + r) * 0.72) { ok = false; break; }
+      }
+      if (!ok) continue;
+      list.push({ type, x, y, w, h, r, verts, seed: Math.random() * Math.PI * 2 });
+    }
+    return list;
+  }
+
+  // local triangle vertices (centered at origin)
+  function triangleVerts(w, h) {
+    return [
+      { x: 0, y: -h / 2 },
+      { x: -w / 2, y: h / 2 },
+      { x: w / 2, y: h / 2 }
+    ];
+  }
+
+  // ---------- game flow ----------
+  function startGame() {
+    ensureAudio();
+    settings = readSettings();
+    ballsLeft = settings.balls;
+    popped = 0;
+    shapes = makeShapes(settings.shapes, settings.size);
+    particles = [];
+    hideOverlay();
+    nextRound();
+    updateStats();
+  }
+
+  function nextRound() {
+    if (shapes.length === 0) { endGame(true); return; }
+    if (ballsLeft <= 0) { endGame(false); return; }
+    ball = { x: W / 2, y: START_Y, vx: 0, vy: 0, r: 9 };
+    aim = { active: false, x: 0, y: 0 };
+    state = 'aiming';
+    updateStats();
+  }
+
+  function endGame(won) {
+    state = won ? 'win' : 'lose';
+    ball = null;
+    overlayTitle.textContent = won ? 'YOU WIN!' : 'GAME OVER';
+    overlay.className = 'overlay show ' + (won ? 'win' : 'lose');
+    overlayText.textContent = won
+      ? `All ${popped} shapes destroyed with ${ballsLeft} ball${ballsLeft === 1 ? '' : 's'} to spare.`
+      : `Shapes remaining: ${shapes.length}. You ran out of balls.`;
+  }
+
+  function hideOverlay() { overlay.className = 'overlay'; }
+
+  function updateStats() {
+    statBalls.textContent = ballsLeft;
+    statShapes.textContent = shapes.length;
+    statPopped.textContent = popped;
+  }
+
+  // ---------- physics ----------
+  function step(dt) {
+    if (state !== 'flying' || !ball) return;
+    ball.vy += settings.gravity * dt;
+    ball.x += ball.vx * dt;
+    ball.y += ball.vy * dt;
+
+    // walls
+    if (ball.x - ball.r < 0) { ball.x = ball.r; ball.vx = Math.abs(ball.vx) * settings.elasticity; }
+    else if (ball.x + ball.r > W) { ball.x = W - ball.r; ball.vx = -Math.abs(ball.vx) * settings.elasticity; }
+    if (ball.y - ball.r < 0) { ball.y = ball.r; ball.vy = Math.abs(ball.vy) * settings.elasticity; }
+
+    // bottom -> round over
+    if (ball.y + ball.r >= H) {
+      ballsLeft--;
+      ball = null;
+      updateStats();
+      if (shapes.length === 0) { endGame(true); return; }
+      if (ballsLeft <= 0) { endGame(false); return; }
+      nextRound();
+      return;
+    }
+
+    // shape collisions (iterate over copy since shapes get removed)
+    for (let i = shapes.length - 1; i >= 0; i--) {
+      const s = shapes[i];
+      const res = collide(ball, s);
+      if (res) {
+        // bounce: reflect velocity about normal, lose energy
+        const nx = res.nx, ny = res.ny;
+        const dot = ball.vx * nx + ball.vy * ny;
+        ball.vx = (ball.vx - 2 * dot * nx) * settings.elasticity;
+        ball.vy = (ball.vy - 2 * dot * ny) * settings.elasticity;
+        // push ball out along normal
+        ball.x = res.px; ball.y = res.py;
+        // small nudge apart so it doesn't immediately re-collide
+        ball.x += nx * 1.5; ball.y += ny * 1.5;
+        spawnParticles(s);
+        playBounce();
+        shapes.splice(i, 1);
+        popped++;
+        updateStats();
+        if (shapes.length === 0) { endGame(true); return; }
+        break; // one shape per frame is enough
+      }
+    }
+  }
+
+  // Returns {nx, ny, px, py} if ball collides with shape, else null.
+  function collide(b, s) {
+    let cx, cy;
+    if (s.type === 'circle') {
+      cx = s.x; cy = s.y;
+      const dx = b.x - cx, dy = b.y - cy;
+      const d = Math.hypot(dx, dy);
+      const min = b.r + s.r;
+      if (d < min && d > 0.0001) {
+        const nx = dx / d, ny = dy / d;
+        return { nx, ny, px: cx + nx * min, py: cy + ny * min };
+      }
+      return null;
+    }
+    if (s.type === 'rectangle' || s.type === 'square') {
+      const hw = s.w / 2, hh = s.h / 2;
+      const px = clamp(b.x, s.x - hw, s.x + hw);
+      const py = clamp(b.y, s.y - hh, s.y + hh);
+      const dx = b.x - px, dy = b.y - py;
+      const d = Math.hypot(dx, dy);
+      if (d < b.r) {
+        let nx, ny;
+        if (d > 0.0001) { nx = dx / d; ny = dy / d; }
+        else {
+          // ball center inside rect: push out along smallest axis
+          const ox = (hw - Math.abs(b.x - s.x));
+          const oy = (hh - Math.abs(b.y - s.y));
+          if (ox < oy) { nx = (b.x >= s.x ? 1 : -1); ny = 0; }
+          else { nx = 0; ny = (b.y >= s.y ? 1 : -1); }
+          return { nx, ny, px: b.x + nx * b.r, py: b.y + ny * b.r };
+        }
+        return { nx, ny, px: px + nx * b.r, py: py + ny * b.r };
+      }
+      return null;
+    }
+    if (s.type === 'triangle') {
+      const verts = s.verts.map(v => ({ x: s.x + v.x, y: s.y + v.y }));
+      // closest point on triangle (vertices + edges)
+      let best = null;
+      for (let k = 0; k < 3; k++) {
+        const a = verts[k], c = verts[(k + 1) % 3];
+        const pa = closestOnSegment(b.x, b.y, a, c);
+        const d = Math.hypot(b.x - pa.x, b.y - pa.y);
+        if (!best || d < best.d) best = { d, x: pa.x, y: pa.y };
+      }
+      if (best && best.d < b.r) {
+        // if center inside triangle, normal points toward closest edge
+        let dx = b.x - best.x, dy = b.y - best.y;
+        let d = Math.hypot(dx, dy);
+        let nx, ny;
+        if (d > 0.0001) { nx = dx / d; ny = dy / d; }
+        else { dx = -(verts[0].x - s.x); dy = -(verts[0].y - s.y); }
+        // ensure push-out point is on the ball side
+        const px = best.x + nx * b.r, py = best.y + ny * b.r;
+        return { nx, ny, px, py };
+      }
+      return null;
+    }
+    return null;
+  }
+
+  function closestOnSegment(px, py, a, c) {
+    const ax = c.x - a.x, ay = c.y - a.y;
+    const len2 = ax * ax + ay * ay;
+    let t = len2 === 0 ? 0 : ((px - a.x) * ax + (py - a.y) * ay) / len2;
+    t = Math.max(0, Math.min(1, t));
+    return { x: a.x + ax * t, y: a.y + ay * t };
+  }
+
+  function spawnParticles(s) {
+    const colors = COLORS[s.type];
+    for (let i = 0; i < 12; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const sp = 60 + Math.random() * 180;
+      particles.push({
+        x: s.x, y: s.y,
+        vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 60,
+        life: 0.5 + Math.random() * 0.4, max: 0.9,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        r: 2 + Math.random() * 3
+      });
+    }
+  }
+
+  // ---------- rendering ----------
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+
+    // faint grid
+    ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+    ctx.lineWidth = 1;
+    for (let x = 0; x <= W; x += 40) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+    for (let y = 0; y <= H; y += 40) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+
+    // shapes
+    for (const s of shapes) drawShape(s);
+
+    // particles
+    for (const p of particles) {
+      ctx.globalAlpha = Math.max(0, p.life / p.max);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // ball + aim
+    if (ball) {
+      if (state === 'aiming') {
+        drawAim();
+      }
+      // glow
+      const grad = ctx.createRadialGradient(ball.x, ball.y, 1, ball.x, ball.y, ball.r * 2.6);
+      grad.addColorStop(0, 'rgba(255,255,255,0.9)');
+      grad.addColorStop(0.35, 'rgba(255,209,102,0.55)');
+      grad.addColorStop(1, 'rgba(255,209,102,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r * 2.6, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#ffe6a3';
+      ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#fff7e0';
+      ctx.beginPath(); ctx.arc(ball.x - ball.r * 0.3, ball.y - ball.r * 0.3, ball.r * 0.38, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  function drawAim() {
+    if (!aim.active) return;
+    const dx = aim.x - ball.x, dy = aim.y - ball.y;
+    const len = Math.hypot(dx, dy);
+    if (len < 8) return;
+    const nx = dx / len, ny = dy / len;
+    // arrow
+    const alen = Math.min(len, 220);
+    const ex = ball.x + nx * alen, ey = ball.y + ny * alen;
+    ctx.strokeStyle = 'rgba(255,209,102,0.9)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([10, 7]);
+    ctx.beginPath(); ctx.moveTo(ball.x, ball.y); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.setLineDash([]);
+    // arrowhead
+    const ah = 14;
+    const px = -ny, py = nx;
+    ctx.fillStyle = 'rgba(255,209,102,0.95)';
+    ctx.beginPath();
+    ctx.moveTo(ex, ey);
+    ctx.lineTo(ex - nx * ah + px * ah * 0.5, ey - ny * ah + py * ah * 0.5);
+    ctx.lineTo(ex - nx * ah - px * ah * 0.5, ey - ny * ah - py * ah * 0.5);
+    ctx.closePath(); ctx.fill();
+  }
+
+  function drawShape(s) {
+    const cols = COLORS[s.type];
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    const grad = ctx.createLinearGradient(-s.w / 2, -s.h / 2, s.w / 2, s.h / 2);
+    grad.addColorStop(0, cols[1]);
+    grad.addColorStop(1, cols[0]);
+    ctx.fillStyle = grad;
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.lineWidth = 1.5;
+
+    if (s.type === 'circle') {
+      ctx.beginPath(); ctx.arc(0, 0, s.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    } else if (s.type === 'triangle') {
+      ctx.beginPath();
+      ctx.moveTo(s.verts[0].x, s.verts[0].y);
+      ctx.lineTo(s.verts[1].x, s.verts[1].y);
+      ctx.lineTo(s.verts[2].x, s.verts[2].y);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+    } else {
+      const x = -s.w / 2, y = -s.h / 2;
+      ctx.beginPath();
+      roundRect(ctx, x, y, s.w, s.h, s.type === 'square' ? 5 : 3);
+      ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function roundRect(c, x, y, w, h, r) {
+    c.moveTo(x + r, y);
+    c.arcTo(x + w, y, x + w, y + h, r);
+    c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r);
+    c.arcTo(x, y, x + w, y, r);
+    c.closePath();
+  }
+
+  // ---------- particles update ----------
+  function stepParticles(dt) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.life -= dt;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      p.vy += 500 * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+    }
+  }
+
+  // ---------- input ----------
+  function canvasPos(evt) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = W / rect.width, scaleY = H / rect.height;
+    const src = evt.touches ? evt.touches[0] : evt;
+    return { x: (src.clientX - rect.left) * scaleX, y: (src.clientY - rect.top) * scaleY };
+  }
+
+  function onDown(evt) {
+    ensureAudio();
+    if (state !== 'aiming' || !ball) return;
+    const p = canvasPos(evt);
+    // only start aiming if press is near the ball
+    if (Math.hypot(p.x - ball.x, p.y - ball.y) < 60) {
+      aim.active = true; aim.x = p.x; aim.y = p.y;
+      evt.preventDefault();
+    }
+  }
+  function onMove(evt) {
+    if (!aim.active) return;
+    const p = canvasPos(evt);
+    aim.x = p.x; aim.y = p.y;
+    evt.preventDefault();
+  }
+  function onUp(evt) {
+    if (!aim.active) return;
+    aim.active = false;
+    if (state !== 'aiming' || !ball) return;
+    const dx = aim.x - ball.x, dy = aim.y - ball.y;
+    const len = Math.hypot(dx, dy);
+    if (len < 10) return; // too small, ignore
+    // In "arrow" mode the initial speed is how far you dragged, scaled and
+    // clamped so a tiny tug can't fire a ludicrously fast or sluggish ball.
+    const sp = settings.speedMode === 'arrow'
+      ? clamp(len * 2.2, 50, 1200, settings.speed)
+      : settings.speed;
+    ball.vx = (dx / len) * sp;
+    ball.vy = (dy / len) * sp;
+    state = 'flying';
+    evt.preventDefault();
+  }
+
+  canvas.addEventListener('mousedown', onDown);
+  window.addEventListener('mousemove', onMove);
+  window.addEventListener('mouseup', onUp);
+  canvas.addEventListener('touchstart', onDown, { passive: false });
+  canvas.addEventListener('touchmove', onMove, { passive: false });
+  canvas.addEventListener('touchend', onUp, { passive: false });
+
+  // ---------- loop ----------
+  function loop(ts) {
+    const dt = Math.min(0.033, (ts - lastTime) / 1000 || 0.016);
+    lastTime = ts;
+    step(dt);
+    stepParticles(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  document.getElementById('startBtn').addEventListener('click', startGame);
+  overlayBtn.addEventListener('click', startGame);
+
+  // dim the fixed-speed field when arrow-length mode is selected
+  const speedInput = document.getElementById('inSpeed');
+  function syncSpeedModeUI() {
+    const arrow = document.querySelector('input[name="speedMode"]:checked').value === 'arrow';
+    speedInput.disabled = arrow;
+    speedInput.style.opacity = arrow ? '0.4' : '1';
+  }
+  document.querySelectorAll('input[name="speedMode"]').forEach(r => r.addEventListener('change', syncSpeedModeUI));
+  syncSpeedModeUI();
+
+  // draw idle frame
+  updateStats();
+  draw();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
