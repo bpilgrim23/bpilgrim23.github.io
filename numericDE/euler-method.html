@@ -111,11 +111,19 @@
   .status.ok { color: var(--accent-2); }
   .controls {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    margin-bottom: 12px;
-    flex-wrap: wrap;
+    flex-direction: column;
+    gap: 16px;
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+  }
+  .ctl-group h3 {
+    margin: 0 0 8px;
+    font-size: .72rem;
+    text-transform: uppercase;
+    letter-spacing: 1.2px;
+    color: var(--muted);
+    font-weight: 600;
   }
   .chk {
     font-size: .92rem;
@@ -127,6 +135,14 @@
     user-select: none;
   }
   .chk input { accent-color: #e879f9; width: 16px; height: 16px; cursor: pointer; }
+  .chk input#eulerToggle { accent-color: var(--accent); }
+  .chk input#ieToggle { accent-color: #22d3ee; }
+  .chk input#t2Toggle { accent-color: #facc15; }
+  .toggles {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
   .btn-ghost {
     background: transparent;
     border: 1px solid var(--border);
@@ -138,11 +154,11 @@
     transition: background .15s, border-color .15s;
   }
   .btn-ghost:hover { background: rgba(79,140,255,.12); border-color: var(--accent); }
-  .btns { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btns { display: flex; flex-direction: column; gap: 8px; }
   .export-hint {
     font-size: .75rem;
     color: #6b7a9c;
-    margin: -4px 0 12px;
+    margin-top: 8px;
   }
   .graph-wrap {
     position: relative;
@@ -236,20 +252,35 @@
     </div>
 
     <button class="run" id="runBtn">Run Euler's Method</button>
+
+    <div class="controls">
+      <div class="ctl-group">
+        <h3>Display</h3>
+        <span class="toggles">
+          <label class="chk" for="eulerToggle"><input type="checkbox" id="eulerToggle" checked> Show Euler solution</label>
+          <label class="chk" for="ieToggle"><input type="checkbox" id="ieToggle"> Show Improved Euler (Heun) solution</label>
+          <label class="chk" for="t2Toggle"><input type="checkbox" id="t2Toggle"> Show Taylor polynomial (degree 2)</label>
+          <label class="chk" for="rk4Toggle"><input type="checkbox" id="rk4Toggle"> Show RK4 (4th-order) solution</label>
+        </span>
+      </div>
+      <div class="ctl-group">
+        <h3>Download</h3>
+        <span class="btns">
+          <button class="btn-ghost" id="pngBtn" title="Save the graph shown on the page as a PNG image">🖼 Export graph (PNG)</button>
+          <button class="btn-ghost" id="csvBtn">⬇ Euler data (CSV)</button>
+          <button class="btn-ghost" id="csvIeBtn">⬇ Improved Euler data (CSV)</button>
+          <button class="btn-ghost" id="csvT2Btn">⬇ Taylor (deg 2) data (CSV)</button>
+          <button class="btn-ghost" id="csvRkBtn">⬇ RK4 data (CSV)</button>
+        </span>
+        <div class="export-hint">Export saves the graph exactly as displayed, at screen resolution.</div>
+      </div>
+    </div>
+
     <div class="status" id="status"></div>
   </div>
 
   <div class="card">
     <h2>Results</h2>
-    <div class="controls">
-      <label class="chk" for="rk4Toggle"><input type="checkbox" id="rk4Toggle"> Show RK4 (4th-order) solution</label>
-      <span class="btns">
-        <button class="btn-ghost" id="pngBtn" title="Save the graph shown on the page as a PNG image">🖼 Export graph (PNG)</button>
-        <button class="btn-ghost" id="csvBtn">⬇ Download Euler data (CSV)</button>
-        <button class="btn-ghost" id="csvRkBtn">⬇ Download RK4 data (CSV)</button>
-      </span>
-    </div>
-    <div class="export-hint">Export saves the graph exactly as displayed, at screen resolution.</div>
     <div class="graph-wrap"><canvas id="plot"></canvas></div>
     <div class="legend" id="legend"></div>
     <div class="table-wrap">
@@ -336,6 +367,45 @@ function euler(fn, x0, y0, h, n) {
   return rows;
 }
 
+/* ---------- Improved Euler / Heun (same grid) ---------- */
+function improvedEuler(fn, x0, y0, h, n) {
+  const rows = [];
+  let x = x0, y = y0;
+  for (let i = 0; i <= n; i++) {
+    const fval = fn(x, y);
+    rows.push({ i, x, y, f: fval });
+    // Predictor (Euler step), then corrector using the average slope.
+    const yPred = y + h * fval;
+    const fNext = fn(x + h, yPred);
+    x = x + h;
+    y = y + h * (fval + fNext) / 2;
+    if (!isFinite(y)) break; // stop if it diverges; keep points up to here
+  }
+  return rows;
+}
+
+/* ---------- Taylor polynomial, degree 2, about (x0, y0) ---------- */
+// y(x) ≈ y0 + y'(x0)·dx + ½·y''(x0)·dx². y' = f(x, y); y'' is the derivative of
+// f along the solution curve, d²y/dx² = f_x + f_y·y'. Rather than differentiating
+// f by hand, approximate it with a central difference taken along the solution
+// direction (x, y) → (x ± d, y ± d·y'), which is exactly the path f follows in x.
+function taylor2(fn, x0, y0, h, n) {
+  const rows = [];
+  rows.push({i:0, x:x0, y:y0,f: fn(x0, y0)});
+  const d = Math.max(Math.abs(.1*h) / 2, 1e-6);   // finite-difference step
+  for (let i = 1; i <= n; i++) {
+    const x_prev = rows[i-1].x;
+    const y_prev = rows[i-1].y;
+    const x = x_prev+h;
+    const d1 = fn(x_prev, y_prev);                       // y'(x_prev)
+    const d2 = (fn(x_prev + d, y_prev + d * d1) - fn(x_prev - d, y_prev - d * d1)) / (2*d); // y''(x_prev)
+    const y = y_prev + d1 * h + 0.5 * d2 * h * h;
+    if (!isFinite(y)) break; // stop if the parabola blows up
+    rows.push({ i, x, y, f: fn(x, y) });
+  }
+  return rows;
+}
+
 /* ---------- Runge-Kutta 4th order (same grid) ---------- */
 function rk4(fn, x0, y0, h, n) {
   const rows = [];
@@ -378,7 +448,9 @@ function fmt(v) {
   return Number(v.toPrecision(6)).toString();
 }
 
-function drawPlot(rows, rkRows) {
+// opts: { showEuler, ieRows, t2Rows, rkRows } — a series is null when hidden.
+function drawPlot(rows, opts) {
+  const { showEuler, ieRows, t2Rows, rkRows } = opts;
   const canvas = document.getElementById("plot");
   const dpr = window.devicePixelRatio || 1;
   const W = canvas.clientWidth, H = canvas.clientHeight;
@@ -391,10 +463,21 @@ function drawPlot(rows, rkRows) {
   const padL = 62, padR = 20, padT = 20, padB = 42;
   const pw = W - padL - padR, ph = H - padT - padB;
 
-  let xmin = Math.min(...rows.map(r => r.x));
-  let xmax = Math.max(...rows.map(r => r.x));
-  let ymin = Math.min(...rows.map(r => r.y));
-  let ymax = Math.max(...rows.map(r => r.y));
+  // Scale from every curve that is currently visible (the Euler data is always
+  // the reference when nothing else is shown, so the axes never disappear).
+  const series = [rows];
+  if (ieRows && ieRows.length > 1) series.push(ieRows);
+  if (t2Rows && t2Rows.length > 1) series.push(t2Rows);
+  if (rkRows && rkRows.length > 1) series.push(rkRows);
+  let xmin = Infinity, xmax = -Infinity, ymin = Infinity, ymax = -Infinity;
+  for (const s of series) {
+    for (const r of s) {
+      if (r.x < xmin) xmin = r.x;
+      if (r.x > xmax) xmax = r.x;
+      if (r.y < ymin) ymin = r.y;
+      if (r.y > ymax) ymax = r.y;
+    }
+  }
   if (xmin === xmax) { xmin -= 1; xmax += 1; }
   const yspan = ymax - ymin || 1;
   ymin -= yspan * 0.06; ymax += yspan * 0.06;
@@ -443,30 +526,65 @@ function drawPlot(rows, rkRows) {
   ctx.rect(padL, padT, pw, ph);
   ctx.clip();
 
-  // Line
-  ctx.beginPath();
-  ctx.moveTo(sx(rows[0].x), sy(rows[0].y));
-  for (let i = 1; i < rows.length; i++) ctx.lineTo(sx(rows[i].x), sy(rows[i].y));
-  ctx.strokeStyle = "#4f8cff";
-  ctx.lineWidth = 2.5;
-  ctx.lineJoin = "round";
-  ctx.stroke();
-
-  // Points (show individually if few, else every k-th)
-  const k = Math.max(1, Math.ceil(rows.length / 200));
-  ctx.fillStyle = "#36d399";
-  for (let i = 0; i < rows.length; i += k) {
-    const r = rows[i];
+  // Euler line + points (optional)
+  if (showEuler) {
     ctx.beginPath();
-    ctx.arc(sx(r.x), sy(r.y), 3.5, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(sx(rows[0].x), sy(rows[0].y));
+    for (let i = 1; i < rows.length; i++) ctx.lineTo(sx(rows[i].x), sy(rows[i].y));
+    ctx.strokeStyle = "#4f8cff";
+    ctx.lineWidth = 2.5;
+    ctx.lineJoin = "round";
+    ctx.stroke();
+
+    // Points (show individually if few, else every k-th)
+    const k = Math.max(1, Math.ceil(rows.length / 200));
+    ctx.fillStyle = "#36d399";
+    for (let i = 0; i < rows.length; i += k) {
+      const r = rows[i];
+      ctx.beginPath();
+      ctx.arc(sx(r.x), sy(r.y), 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
-  // Extend the axes to include the RK4 curve when shown
-  if (rkRows && rkRows.length > 1) {
-    xmin = Math.min(xmin, rkRows[0].x);
-    xmax = Math.max(xmax, rkRows[rkRows.length - 1].x);
-    for (const r of rkRows) { if (r.y < ymin) ymin = r.y; if (r.y > ymax) ymax = r.y; }
+  // Improved Euler (Heun) overlay (optional)
+  if (ieRows && ieRows.length > 1) {
+    ctx.beginPath();
+    ctx.moveTo(sx(ieRows[0].x), sy(ieRows[0].y));
+    for (let i = 1; i < ieRows.length; i++) ctx.lineTo(sx(ieRows[i].x), sy(ieRows[i].y));
+    ctx.strokeStyle = "#22d3ee";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([2, 4]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const kie = Math.max(1, Math.ceil(ieRows.length / 200));
+    ctx.fillStyle = "#22d3ee";
+    for (let i = 0; i < ieRows.length; i += kie) {
+      const r = ieRows[i];
+      ctx.beginPath();
+      ctx.arc(sx(r.x), sy(r.y), 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Taylor polynomial, degree 2 (optional)
+  if (t2Rows && t2Rows.length > 1) {
+    ctx.beginPath();
+    ctx.moveTo(sx(t2Rows[0].x), sy(t2Rows[0].y));
+    for (let i = 1; i < t2Rows.length; i++) ctx.lineTo(sx(t2Rows[i].x), sy(t2Rows[i].y));
+    ctx.strokeStyle = "#facc15";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([10, 4]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    const kt2 = Math.max(1, Math.ceil(t2Rows.length / 200));
+    ctx.fillStyle = "#facc15";
+    for (let i = 0; i < t2Rows.length; i += kt2) {
+      const r = t2Rows[i];
+      ctx.beginPath();
+      ctx.arc(sx(r.x), sy(r.y), 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   // RK4 overlay (optional)
@@ -501,11 +619,19 @@ function drawPlot(rows, rkRows) {
   ctx.restore();
 
   // Legend
+  const eulerSpan = showEuler
+    ? `<span><span class="swatch" style="background:#4f8cff"></span>Euler approx.</span>
+       <span><span class="swatch" style="background:#36d399"></span>Computed points</span>` : "";
+  const ieSpan = ieRows && ieRows.length > 1
+    ? `<span><span class="swatch" style="background:#22d3ee"></span>Improved Euler (Heun)</span>` : "";
+  const t2Span = t2Rows && t2Rows.length > 1
+    ? `<span><span class="swatch" style="background:#facc15"></span>Taylor (deg 2)</span>` : "";
   const rkSpan = rkRows && rkRows.length > 1
     ? `<span><span class="swatch" style="background:#e879f9"></span>RK4 (4th-order)</span>` : "";
   document.getElementById("legend").innerHTML = `
-    <span><span class="swatch" style="background:#4f8cff"></span>Euler approx.</span>
-    <span><span class="swatch" style="background:#36d399"></span>Computed points</span>
+    ${eulerSpan}
+    ${ieSpan}
+    ${t2Span}
     ${rkSpan}
     <span><span class="swatch" style="background:#ffb454"></span>Start (x₀, y₀) = (${fmt(r0.x)}, ${fmt(r0.y)})</span>
   `;
@@ -557,9 +683,14 @@ function run() {
 /* ---------- Render helpers (used by Run, toggle, and resize) ---------- */
 function renderPlot() {
   if (!state) return;
+  const showEuler = document.getElementById("eulerToggle").checked;
+  const showIe = document.getElementById("ieToggle").checked;
+  const showT2 = document.getElementById("t2Toggle").checked;
   const showRk = document.getElementById("rk4Toggle").checked;
+  const ieRows = showIe ? improvedEuler(state.fn, state.x0, state.y0, state.h, state.n) : null;
+  const t2Rows = showT2 ? taylor2(state.fn, state.x0, state.y0, state.h, state.n) : null;
   const rkRows = showRk ? rk4(state.fn, state.x0, state.y0, state.h, state.n) : null;
-  drawPlot(state.rows, rkRows);
+  drawPlot(state.rows, { showEuler, ieRows, t2Rows, rkRows });
 }
 
 function downloadCsv(rows, name) {
@@ -663,9 +794,16 @@ document.querySelectorAll("input").forEach(el =>
   el.addEventListener("keydown", e => { if (e.key === "Enter") run(); })
 );
 document.getElementById("rk4Toggle").addEventListener("change", renderPlot);
+document.getElementById("eulerToggle").addEventListener("change", renderPlot);
+document.getElementById("ieToggle").addEventListener("change", renderPlot);
+document.getElementById("t2Toggle").addEventListener("change", renderPlot);
 document.getElementById("pngBtn").addEventListener("click", exportPng);
 document.getElementById("csvBtn").addEventListener("click", () =>
   downloadCsv(state.rows, "euler-method"));
+document.getElementById("csvIeBtn").addEventListener("click", () =>
+  downloadCsv(improvedEuler(state.fn, state.x0, state.y0, state.h, state.n), "improved-euler-method"));
+document.getElementById("csvT2Btn").addEventListener("click", () =>
+  downloadCsv(taylor2(state.fn, state.x0, state.y0, state.h, state.n), "taylor2-method"));
 document.getElementById("csvRkBtn").addEventListener("click", () =>
   downloadCsv(rk4(state.fn, state.x0, state.y0, state.h, state.n), "rk4-method"));
 window.addEventListener("resize", () => {
