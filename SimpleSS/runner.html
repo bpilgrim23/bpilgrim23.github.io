@@ -1,0 +1,635 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pixel Runner — Super Auto-Scroller</title>
+<style>
+  html,body{margin:0;height:100%;background:#1a1c2c;display:flex;align-items:center;justify-content:center;font-family:'Segoe UI',Arial,sans-serif;}
+  #wrap{position:relative;}
+  canvas{display:block;border-radius:8px;box-shadow:0 8px 40px rgba(0,0,0,.6);background:#87ceeb;}
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="game" width="960" height="540"></canvas></div>
+<script>
+"use strict";
+const cvs = document.getElementById("game");
+const ctx = cvs.getContext("2d");
+const W = cvs.width, H = cvs.height;
+
+// ---------- Tuning ----------
+const BASE_SPEED  = 260;    // px/s auto-run at level 1
+const GRAVITY     = 1700;   // px/s^2
+const JUMP_V      = 660;    // jump velocity  (~128px apex)
+const BASE_LEVEL_LEN = 5200; // ~20 seconds at base speed
+const PLAYER_W    = 34, PLAYER_H = 44;
+const MIN_Y = 210, MAX_Y = 470;   // terrain vertical bounds
+const ANCHOR_FRAC = 0.75;         // player sits at 75% across the screen — screen position acts as a life bar
+const DJ_COINS    = 5;            // coins needed to earn one double-jump
+
+function curSpeed(){ return BASE_SPEED * speedMul; }
+
+// ---------- State ----------
+let state = "title";        // title | play | levelend | over
+let px, py, vy, grounded, coyote;
+let platforms = [];         // {x1,x2,y1,y2}
+let obstacles = [];         // {x,w,h,baseY}
+let coins = [];             // {x,y,got}
+let genX, lastY;
+let levelsCleared, coinsCollected, speedMul, levelLen, nextLevelX;
+let djCharges = 0;          // double-jumps available (max 1, not kept between levels)
+let djProgress = 0;         // coins toward the next double-jump
+let airJumpUsed = false;    // double jump used during current airborne stretch
+let toast = "", toastT = 0;
+let overDelay = 0;
+let camX = 0;
+let runFrame = 0;
+
+// background themes, cycled between levels
+const THEMES = ["day", "night", "rain", "sunset"];
+let theme = "day";
+
+const keys = {};
+
+function rnd(a,b){ return a + Math.random()*(b-a); }
+function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+
+// ---------- Level generation ----------
+function addPlatform(x1,x2,y1,y2){ platforms.push({x1,x2,y1,y2}); }
+
+function addObstacle(x, baseY, kind){
+  if (kind === "rock"){
+    // half the height of the shortest pillar (55 / 2 ≈ 28)
+    const o = {x, w:46, h:28, baseY, kind:"rock"};
+    obstacles.push(o);
+    return o;
+  }
+  const o = {x, w:34, h:rnd(55, 95), baseY, kind:"pillar"};  // jumpable (apex ~128)
+  obstacles.push(o);
+  return o;
+}
+
+function addCoin(x, y){ coins.push({x, y, got:false}); }
+
+function generateAhead(){
+  while (genX < Math.max(px, camX) + W*1.6){
+    const r = Math.random();
+    if (r < 0.20){                       // flat run
+      const len = rnd(260, 600);
+      addPlatform(genX, genX+len, lastY, lastY);
+      if (Math.random() < 0.6){          // row of coins above the ground
+        const n = 3 + Math.floor(rnd(0, 3));
+        const cx = genX + len/2 - (n-1)*22;
+        for (let i=0;i<n;i++) addCoin(cx + i*44, lastY - 70);
+      }
+      genX += len;
+    } else if (r < 0.32){                // gap to jump (always jumpable)
+      const gap = rnd(65, 90);           // max 90px — well within jump range
+      const mid = genX + gap/2;          // coin arc over the gap
+      addCoin(mid - 40, lastY - 70);
+      addCoin(mid,     lastY - 105);
+      addCoin(mid + 40, lastY - 70);
+      genX += gap;
+    } else if (r < 0.48){                // diagonal ramp
+      const len = rnd(180, 340);
+      const up = Math.random() < 0.5;
+      const dy = rnd(40, 90);
+      const oldY = lastY;
+      lastY = clamp(lastY + (up ? -dy : dy), MIN_Y, MAX_Y);
+      addPlatform(genX, genX+len, oldY, lastY);   // connects from previous height
+      genX += len;
+    } else if (r < 0.92){                // flat with obstacles (2x frequency)
+      const len = rnd(320, 560);
+      addPlatform(genX, genX+len, lastY, lastY);
+      const n = Math.random() < 0.35 ? 2 : 1;
+      // keep 110+ px of clear platform after the last obstacle so the
+      // player can never land straight into a pit after hopping one
+      const minX = genX + 80;
+      const maxX = genX + len - 156;     // obstacle width (≤46) + 110px landing room
+      let prevRight = -Infinity;
+      for (let i=0;i<n;i++){
+        const ox = i === 0
+          ? rnd(minX, minX + (maxX - minX) * 0.5)
+          : rnd(prevRight + 90, maxX);
+        if (ox > maxX) break;
+        const kind = Math.random() < 0.6 ? "rock" : "pillar";  // rocks are more common
+        const o = addObstacle(ox, lastY, kind);
+        prevRight = o.x + o.w;
+        addCoin(o.x + o.w/2, o.baseY - o.h - 45);   // coin above the obstacle top
+      }
+      genX += len;
+      if (Math.random() < 0.5){
+        const gap = rnd(65, 85);
+        addCoin(genX + gap/2, lastY - 90);
+        genX += gap;                             // occasional gap after
+      }
+    } else {                             // stepped platform
+      const len = rnd(150, 240);
+      const dy = rnd(50, 90) * (Math.random()<0.5?-1:1);
+      const ny = clamp(lastY + dy, MIN_Y, MAX_Y);
+      addPlatform(genX, genX+20, lastY, ny);           // short riser-ish step
+      addPlatform(genX+20, genX+len, ny, ny);
+      addCoin(genX + len/2, ny - 70);
+      genX += len;
+    }
+  }
+}
+
+// ---------- Ground query ----------
+function groundAt(x){
+  let best = null;
+  for (let i=0;i<platforms.length;i++){
+    const p = platforms[i];
+    if (x >= p.x1 && x <= p.x2){
+      const t = (x - p.x1) / (p.x2 - p.x1 || 1);
+      const y = p.y1 + (p.y2 - p.y1)*t;
+      if (best === null || y < best) best = y;   // highest surface under x
+    }
+  }
+  // obstacle tops are solid surfaces too (stand & jump off them)
+  for (let i=0;i<obstacles.length;i++){
+    const o = obstacles[i];
+    if (x >= o.x && x <= o.x + o.w){
+      const top = o.baseY - o.h;
+      if (best === null || top < best) best = top;
+    }
+  }
+  return best;
+}
+
+// ---------- Game control ----------
+function buildLevel(){
+  px = 120; py = 460; vy = 0; grounded = true; coyote = 0;
+  platforms = []; obstacles = []; coins = [];
+  addPlatform(-200, 1100, 460, 460);
+  genX = 1100; lastY = 460;
+  levelLen = BASE_LEVEL_LEN * speedMul;   // keeps each level ~20s
+  nextLevelX = levelLen;
+  camX = px - W * ANCHOR_FRAC;            // player starts 75% across the screen
+  theme = THEMES[levelsCleared % THEMES.length];   // alternate themes each level
+  // double jumps do not stack and are not kept between levels
+  djCharges = 0; djProgress = 0; airJumpUsed = false;
+  toast = ""; toastT = 0;
+  generateAhead();
+}
+
+function reset(){                     // brand-new game
+  levelsCleared = 0; coinsCollected = 0; speedMul = 1;
+  buildLevel();
+  state = "play";
+}
+
+function nextLevel(){                 // called from the level-end pause screen
+  speedMul *= 1.15;                   // +15% speed per level completed
+  buildLevel();
+  state = "play";
+}
+
+function gameOver(){
+  state = "over";
+  overDelay = 0.6;   // brief lockout so the space that jumped doesn't restart
+}
+
+// ---------- Input ----------
+function tryJump(){
+  if (grounded || coyote > 0){
+    vy = -JUMP_V; grounded = false; coyote = 0; airJumpUsed = false;
+  } else if (djCharges > 0 && !airJumpUsed){
+    // spend the earned double jump (max one at a time)
+    vy = -JUMP_V; djCharges--; airJumpUsed = true;
+    toast = "Double jump!"; toastT = 1.0;
+  }
+}
+
+addEventListener("keydown", e => {
+  if (e.code === "Space"){
+    e.preventDefault();
+    if (state === "title"){ reset(); }
+    else if (state === "over" && overDelay <= 0){ reset(); }
+    else if (state === "levelend" && overDelay <= 0){ nextLevel(); }
+    else if (state === "play"){ tryJump(); }
+  }
+  keys[e.code] = true;
+});
+addEventListener("keyup", e => { keys[e.code] = false; });
+cvs.addEventListener("pointerdown", () => {
+  if (state === "title"){ reset(); }
+  else if (state === "over" && overDelay <= 0){ reset(); }
+  else if (state === "levelend" && overDelay <= 0){ nextLevel(); }
+  else if (state === "play"){ tryJump(); }
+});
+
+// ---------- Update ----------
+function update(dt){
+  if (state !== "play") { if (overDelay>0) overDelay -= dt; return; }
+
+  const sp = curSpeed();
+  const prevBottom = py;
+  const pxBefore = px;
+
+  // the camera scrolls at level speed; the player runs with it
+  camX += sp * dt;
+  runFrame += dt;
+  if (toastT > 0) toastT -= dt;
+
+  // forward movement at exactly level speed. There is no drift back:
+  // the player's on-screen position can only move left over the level.
+  px += sp * dt;
+
+  // vertical physics
+  vy += GRAVITY * dt;
+  py += vy * dt;
+
+  const gy = groundAt(px);
+
+  if (gy !== null){
+    if (vy >= 0 && prevBottom <= gy + 22 && py >= gy){
+      py = gy; vy = 0; grounded = true; coyote = 0.09; airJumpUsed = false;
+    } else if (grounded && gy < py && py - gy <= 40){
+      py = gy;                       // walk up ramps
+    } else if (py < gy - 1){
+      grounded = false;
+      if (coyote > 0) coyote -= dt;
+    }
+  } else {
+    grounded = false;
+    if (coyote > 0) coyote -= dt;
+  }
+
+  // obstacle interaction: block unless above the top. The player's
+  // horizontal position is NOT reset — the camera keeps scrolling, so the
+  // player slides toward the left edge (their on-screen position is the life bar).
+  const pl = px - PLAYER_W/2 + 4, pr = px + PLAYER_W/2 - 4;
+  for (const o of obstacles){
+    if (pr > o.x && pl < o.x + o.w){
+      const top = o.baseY - o.h;
+      if (py > top + 6){
+        px = pxBefore;               // hold position; no forward progress
+      }
+    }
+  }
+
+  // coins
+  const pcx = px, pcy = py - PLAYER_H/2;
+  for (const c of coins){
+    if (!c.got){
+      const dx = pcx - c.x, dy = pcy - c.y;
+      if (dx*dx + dy*dy < 30*30){
+        c.got = true; coinsCollected++;
+        if (djCharges === 0){        // coins fill the double-jump meter (no stacking)
+          djProgress++;
+          if (djProgress >= DJ_COINS){
+            djProgress = 0; djCharges = 1;
+            toast = "Double jump earned!"; toastT = 2.0;
+          }
+        }
+      }
+    }
+  }
+
+  // fall off bottom of screen
+  if (py - PLAYER_H > H + 30){ gameOver(); return; }
+  // life bar runs out: pushed fully off the left side of the screen
+  if (px - PLAYER_W/2 - camX < -10){ gameOver(); return; }
+
+  // level complete -> pause screen, then SPACE generates the next level
+  if (px >= nextLevelX){
+    levelsCleared++;
+    state = "levelend";
+    overDelay = 0.5;   // lockout so the jump press doesn't skip the screen
+    return;
+  }
+
+  // trim old objects
+  while (platforms.length && platforms[0].x2 < camX - 400) platforms.shift();
+  while (obstacles.length && obstacles[0].x + obstacles[0].w < camX - 400) obstacles.shift();
+  while (coins.length && coins[0].x < camX - 400) coins.shift();
+
+  generateAhead();
+}
+
+// ---------- Draw ----------
+function drawBackground(){
+  const t = performance.now() / 1000;
+
+  // sky
+  const g = ctx.createLinearGradient(0,0,0,H);
+  if (theme === "night"){
+    g.addColorStop(0,"#060a23"); g.addColorStop(0.6,"#131f4a"); g.addColorStop(1,"#25355f");
+  } else if (theme === "sunset"){
+    g.addColorStop(0,"#41226b"); g.addColorStop(0.45,"#c14e67");
+    g.addColorStop(0.75,"#f2894a"); g.addColorStop(1,"#ffd27a");
+  } else if (theme === "rain"){
+    g.addColorStop(0,"#4c6b85"); g.addColorStop(0.7,"#7d97ab"); g.addColorStop(1,"#aebfca");
+  } else {
+    g.addColorStop(0,"#7ec8ff"); g.addColorStop(0.7,"#bfe6ff"); g.addColorStop(1,"#e8f7ff");
+  }
+  ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+
+  // theme-specific sky decorations
+  if (theme === "night"){
+    ctx.fillStyle = "#fff";
+    for (let i=0;i<70;i++){                       // twinkling stars
+      const sx = (i*137.5) % W;
+      const sy = (i*61.7) % (H*0.6);
+      ctx.globalAlpha = 0.25 + 0.6 * (0.5 + 0.5*Math.sin(t*2 + i));
+      ctx.fillRect(sx, sy, 2, 2);
+    }
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = "#f4f1de";                    // moon
+    ctx.beginPath(); ctx.arc(W-140, 90, 34, 0, 7); ctx.fill();
+    ctx.fillStyle = "#0a1130";                    // crescent shadow
+    ctx.beginPath(); ctx.arc(W-126, 80, 28, 0, 7); ctx.fill();
+  } else if (theme === "sunset"){
+    const sg = ctx.createRadialGradient(W/2, H-70, 10, W/2, H-70, 95);
+    sg.addColorStop(0,"#fff3b0"); sg.addColorStop(0.5,"#ffcf5c");
+    sg.addColorStop(1,"rgba(255,180,80,0)");
+    ctx.fillStyle = sg;
+    ctx.beginPath(); ctx.arc(W/2, H-70, 95, 0, 7); ctx.fill();
+    ctx.fillStyle = "#ffe08a";                    // low sun disc
+    ctx.beginPath(); ctx.arc(W/2, H-70, 38, 0, 7); ctx.fill();
+  }
+
+  // parallax hills (colors per theme)
+  const hillFar  = theme==="night" ? "#1d3244" : theme==="sunset" ? "#6e4a6e"
+                 : theme==="rain" ? "#6f9678" : "#9fd6a8";
+  const hillNear = theme==="night" ? "#28425a" : theme==="sunset" ? "#8a5f78"
+                 : theme==="rain" ? "#88ab8e" : "#c9ecc9";
+  ctx.fillStyle = hillFar;
+  for (let i=0;i<6;i++){
+    const bx = ((i*420 - camX*0.25) % (W+420) + W+420) % (W+420) - 210;
+    ctx.beginPath(); ctx.arc(bx, H+40, 160, Math.PI, 0); ctx.fill();
+  }
+  ctx.fillStyle = hillNear;
+  for (let i=0;i<5;i++){
+    const bx = ((i*560 + 180 - camX*0.45) % (W+560) + W+560) % (W+560) - 280;
+    ctx.beginPath(); ctx.arc(bx, H+70, 190, Math.PI, 0); ctx.fill();
+  }
+
+  // clouds
+  ctx.fillStyle = theme==="night" ? "rgba(120,130,170,.35)"
+                : theme==="sunset" ? "rgba(255,190,160,.85)"
+                : theme==="rain" ? "rgba(70,85,100,.9)"
+                : "rgba(255,255,255,.9)";
+  for (let i=0;i<4;i++){
+    const cx = ((i*330 + 100 - camX*0.15) % (W+330) + W+330) % (W+330) - 160;
+    const cy = 70 + (i%2)*45;
+    ctx.beginPath();
+    ctx.arc(cx,cy,22,0,7); ctx.arc(cx+26,cy-8,18,0,7); ctx.arc(cx+50,cy,20,0,7);
+    ctx.fill();
+  }
+
+  // rain streaks
+  if (theme === "rain"){
+    ctx.strokeStyle = "rgba(200,220,240,.55)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (let i=0;i<90;i++){
+      const speed = 480 + (i%5)*60;
+      const rx = ((i*97.3 + t*140) % (W+60)) - 30;
+      const ry = ((i*57.7 + t*speed) % (H+40)) - 20;
+      ctx.moveTo(rx, ry);
+      ctx.lineTo(rx - 5, ry + 14);
+    }
+    ctx.stroke();
+  }
+}
+
+function drawTerrain(){
+  for (const p of platforms){
+    const x1 = p.x1 - camX, x2 = p.x2 - camX;
+    if (x2 < -50 || x1 > W+50) continue;
+    // dirt body
+    ctx.fillStyle = "#8a5a2b";
+    ctx.beginPath();
+    ctx.moveTo(x1, p.y1); ctx.lineTo(x2, p.y2);
+    ctx.lineTo(x2, H); ctx.lineTo(x1, H);
+    ctx.closePath(); ctx.fill();
+    // grass top
+    ctx.strokeStyle = "#4caf50"; ctx.lineWidth = 10; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(x1, p.y1-3); ctx.lineTo(x2, p.y2-3); ctx.stroke();
+  }
+  // obstacles — pillars (tall) and rocks (low, half the shortest pillar)
+  for (const o of obstacles){
+    const ox = o.x - camX;
+    if (ox + o.w < -20 || ox > W+20) continue;
+    const top = o.baseY - o.h;
+    if (o.kind === "rock"){
+      // dome-shaped rock, standable top
+      ctx.fillStyle = "#7d8a94";
+      ctx.beginPath();
+      ctx.ellipse(ox + o.w/2, o.baseY, o.w/2, o.h + 4, 0, Math.PI, 0);
+      ctx.fill();
+      ctx.fillStyle = "#9aa7b1";               // highlight
+      ctx.beginPath();
+      ctx.ellipse(ox + o.w/2 - 7, o.baseY - o.h*0.45, o.w*0.2, o.h*0.32, -0.4, 0, 7);
+      ctx.fill();
+      ctx.fillStyle = "#5d6a74";               // base shadow
+      ctx.fillRect(ox - 2, o.baseY - 3, o.w + 4, 3);
+    } else {
+      ctx.fillStyle = "#c0392b";
+      ctx.fillRect(ox, top, o.w, o.h);
+      ctx.fillStyle = "#e74c3c";
+      for (let yy = top + 6; yy < o.baseY - 6; yy += 16){
+        ctx.fillRect(ox+3, yy, o.w-6, 8);
+      }
+      // flat capstone
+      ctx.fillStyle = "#7f2418";
+      ctx.fillRect(ox-3, top-6, o.w+6, 8);
+    }
+  }
+}
+
+function drawCoins(){
+  for (const c of coins){
+    if (c.got) continue;
+    const x = c.x - camX;
+    if (x < -20 || x > W+20) continue;
+    const spin = Math.abs(Math.cos(runFrame*5 + c.x*0.05));  // spinning effect
+    ctx.fillStyle = "#f1c40f";
+    ctx.beginPath();
+    ctx.ellipse(x, c.y, 10*Math.max(0.25, spin), 10, 0, 0, 7);
+    ctx.fill();
+    ctx.strokeStyle = "#b8860b"; ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = "#fff6c9";
+    ctx.beginPath();
+    ctx.ellipse(x - 2*Math.max(0.25,spin), c.y - 3, 3*Math.max(0.25,spin), 3.5, 0, 0, 7);
+    ctx.fill();
+  }
+}
+
+function drawWater(){
+  const t = performance.now() / 1000;
+  const top = H - 42;
+  // body of water
+  ctx.fillStyle = "rgba(28, 105, 190, 0.9)";
+  ctx.beginPath();
+  ctx.moveTo(0, H);
+  ctx.lineTo(0, top);
+  for (let x = 0; x <= W; x += 12){
+    ctx.lineTo(x, top + Math.sin(x*0.045 + t*2.6)*4 + Math.sin(x*0.013 - t*1.4)*3);
+  }
+  ctx.lineTo(W, H);
+  ctx.closePath(); ctx.fill();
+  // surface highlights
+  ctx.strokeStyle = "rgba(255,255,255,.45)";
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  for (let x = 0; x <= W; x += 12){
+    const y = top + Math.sin(x*0.045 + t*2.6)*4 + Math.sin(x*0.013 - t*1.4)*3;
+    if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+  // shimmer dashes drifting along the surface
+  ctx.strokeStyle = "rgba(190,225,255,.55)";
+  for (let i = 0; i < 8; i++){
+    const sx = ((i*137 + t*40) % (W + 60)) - 30;
+    const sy = top + 14 + (i % 3) * 8;
+    ctx.beginPath();
+    ctx.moveTo(sx, sy);
+    ctx.lineTo(sx + 18, sy);
+    ctx.stroke();
+  }
+}
+
+function drawPlayer(){
+  const x = px - camX, y = py;
+  const bob = grounded ? Math.sin(runFrame*22)*2 : 0;
+  ctx.save();
+  ctx.translate(x, y + bob);
+  // legs
+  ctx.fillStyle = "#2c3e70";
+  if (grounded){
+    const s = Math.sin(runFrame*22)*6;
+    ctx.fillRect(-12+s, -10, 9, 12);
+    ctx.fillRect(3-s, -10, 9, 12);
+  } else {
+    ctx.fillRect(-13, -12, 9, 12);
+    ctx.fillRect(4, -8, 9, 12);
+  }
+  // body
+  ctx.fillStyle = "#e74c3c";
+  ctx.beginPath();
+  ctx.roundRect(-PLAYER_W/2, -PLAYER_H, PLAYER_W, PLAYER_H-8, 8);
+  ctx.fill();
+  // face
+  ctx.fillStyle = "#ffd9a0";
+  ctx.beginPath();
+  ctx.roundRect(-PLAYER_W/2+6, -PLAYER_H+6, PLAYER_W-12, 16, 5);
+  ctx.fill();
+  // eye
+  ctx.fillStyle = "#222";
+  ctx.beginPath(); ctx.arc(6, -PLAYER_H+14, 3, 0, 7); ctx.fill();
+  // cap
+  ctx.fillStyle = "#c0392b";
+  ctx.fillRect(-PLAYER_W/2+2, -PLAYER_H-4, PLAYER_W-4, 8);
+  ctx.fillRect(0, -PLAYER_H-2, PLAYER_W/2+4, 5);
+  ctx.restore();
+}
+
+function drawHUD(){
+  ctx.fillStyle = "rgba(0,0,0,.45)";
+  ctx.beginPath(); ctx.roundRect(12, 12, 300, 112, 10); ctx.fill();
+  ctx.fillStyle = "#fff";
+  ctx.font = "bold 20px 'Segoe UI', Arial";
+  ctx.textAlign = "left";
+  ctx.fillText("Levels completed: " + levelsCleared, 26, 38);
+  // coin counter
+  ctx.fillStyle = "#f1c40f";
+  ctx.beginPath(); ctx.arc(36, 60, 9, 0, 7); ctx.fill();
+  ctx.strokeStyle = "#b8860b"; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = "#fff";
+  ctx.font = "18px 'Segoe UI', Arial";
+  ctx.fillText("Coins: " + coinsCollected, 52, 66);
+  ctx.font = "16px 'Segoe UI', Arial";
+  ctx.fillText("Level " + (levelsCleared + 1) + "  ·  Speed ×" + speedMul.toFixed(2), 26, 90);
+  // double-jump meter
+  if (djCharges > 0){
+    ctx.fillStyle = "#7CFC90";
+    ctx.font = "bold 15px 'Segoe UI', Arial";
+    ctx.fillText("Double jump: READY (SPACE in mid-air)", 26, 114);
+  } else {
+    ctx.fillStyle = "#ffd54f";
+    ctx.font = "15px 'Segoe UI', Arial";
+    ctx.fillText("Double jump: " + djProgress + " / " + DJ_COINS + " coins", 26, 114);
+  }
+
+  // level progress bar
+  const prog = clamp((px - 120) / (levelLen - 120), 0, 1);
+  ctx.fillStyle = "rgba(0,0,0,.35)";
+  ctx.beginPath(); ctx.roundRect(W/2-160, 20, 320, 14, 7); ctx.fill();
+  ctx.fillStyle = "#ffd54f";
+  ctx.beginPath(); ctx.roundRect(W/2-160, 20, 320*prog, 14, 7); ctx.fill();
+  ctx.fillStyle = "#fff";
+  ctx.font = "12px 'Segoe UI', Arial";
+  ctx.textAlign = "center";
+  ctx.fillText("LEVEL PROGRESS", W/2, 50);
+
+  if (toastT > 0){
+    ctx.fillStyle = "rgba(124,252,144," + Math.min(1, toastT) + ")";
+    ctx.font = "bold 28px 'Segoe UI', Arial";
+    ctx.fillText(toast, W/2, H/2 - 80);
+  }
+}
+
+function drawOverlay(title, sub1, sub2, action){
+  ctx.fillStyle = "rgba(10,12,30,.72)";
+  ctx.fillRect(0,0,W,H);
+  ctx.textAlign = "center";
+  ctx.fillStyle = "#ffd54f";
+  ctx.font = "bold 54px 'Segoe UI', Arial";
+  ctx.fillText(title, W/2, H/2 - 70);
+  ctx.fillStyle = "#fff";
+  ctx.font = "24px 'Segoe UI', Arial";
+  ctx.fillText(sub1, W/2, H/2 - 10);
+  ctx.font = "18px 'Segoe UI', Arial";
+  ctx.fillStyle = "#aee6ff";
+  ctx.fillText(sub2, W/2, H/2 + 30);
+  if (Math.floor(performance.now()/500) % 2 === 0){
+    ctx.fillStyle = "#fff";
+    ctx.font = "bold 22px 'Segoe UI', Arial";
+    ctx.fillText(action, W/2, H/2 + 95);
+  }
+}
+
+function draw(){
+  drawBackground();
+  drawTerrain();
+  drawCoins();
+  if (state !== "title") drawPlayer();
+  drawWater();          // drawn over the player so they sink into it
+  if (state === "play" || state === "levelend") drawHUD();
+  if (state === "title"){
+    drawOverlay("PIXEL RUNNER",
+      "Auto-run platformer — SPACE to jump; collect 5 coins for a double jump",
+      "Your position on screen is your life bar — obstacles push you toward the left edge.",
+      "Press SPACE to start");
+  } else if (state === "levelend"){
+    drawOverlay("LEVEL " + levelsCleared + " COMPLETE!",
+      "Coins collected: " + coinsCollected + "   ·   Speed ×" + speedMul.toFixed(2),
+      "The next level is ready — it will run 15% faster.",
+      "Press SPACE to start Level " + (levelsCleared + 1));
+  } else if (state === "over"){
+    drawOverlay("GAME OVER",
+      "Levels completed: " + levelsCleared + "   ·   Coins: " + coinsCollected,
+      "You made it to level " + (levelsCleared + 1) + " before the run ended.",
+      "Press SPACE to retry");
+  }
+}
+
+// ---------- Main loop ----------
+let last = performance.now();
+function frame(now){
+  const dt = Math.min((now - last)/1000, 0.033);
+  last = now;
+  update(dt);
+  draw();
+  requestAnimationFrame(frame);
+}
+reset();          // pre-generate terrain so title screen shows the world
+state = "title";
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
