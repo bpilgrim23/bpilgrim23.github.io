@@ -155,11 +155,14 @@
       <div class="stats">
         <div class="row"><span>Balls left</span><span class="val" id="statBalls">–</span></div>
         <div class="row"><span>Shapes left</span><span class="val" id="statShapes">–</span></div>
-        <div class="row"><span>Shapes popped</span><span class="val" id="statPopped">–</span></div>
+        <div class="row"><span>Shapes cleared</span><span class="val" id="statPopped">–</span></div>
       </div>
       <div class="hint">
         Aim: click and drag from the ball, then release to fire.
         The ball falls with gravity and disappears when it reaches the bottom.
+        A shape the ball hits is marked cleared (it fades out) but stays on the
+        board and keeps bouncing the ball until that round ends, when all
+        cleared shapes are removed. A shape hit 10 times breaks immediately.
         Destroy all shapes before you run out of balls.
         In "Speed from aim length" mode the ball's initial speed is set by
         how far you drag (clamped between 50 and 1200 px/s).
@@ -184,6 +187,7 @@
   const START_Y = 46;          // ball spawn row
   const SHAPE_TOP = 110;       // top of shape field
   const SHAPE_BOTTOM = H - 90; // bottom of shape field
+  const MAX_HITS = 10;         // a shape hit this many times breaks immediately
 
   // ---------- state ----------
   let settings = null;
@@ -291,7 +295,7 @@
         if (d < (o.r + r) * 0.72) { ok = false; break; }
       }
       if (!ok) continue;
-      list.push({ type, x, y, w, h, r, verts, seed: Math.random() * Math.PI * 2 });
+      list.push({ type, x, y, w, h, r, verts, seed: Math.random() * Math.PI * 2, hit: false, hits: 0, pulse: 0 });
     }
     return list;
   }
@@ -319,12 +323,29 @@
   }
 
   function nextRound() {
-    if (shapes.length === 0) { endGame(true); return; }
+    if (remaining() === 0) { endGame(true); return; }
     if (ballsLeft <= 0) { endGame(false); return; }
-    ball = { x: W / 2, y: START_Y, vx: 0, vy: 0, r: 9 };
+    ball = { x: W / 2, y: START_Y, vx: 0, vy: 0, r: 9, stall: 0 };
     aim = { active: false, x: 0, y: 0 };
     state = 'aiming';
     updateStats();
+  }
+
+  // Shapes the ball has already hit stay on the board (drawn dimmed) and keep
+  // bouncing the ball until the ball drops out; only then are they cleared.
+  function remaining() {
+    let n = 0;
+    for (const s of shapes) if (!s.hit) n++;
+    return n;
+  }
+
+  function clearHitShapes() {
+    const kept = [];
+    for (const s of shapes) {
+      if (s.hit) spawnParticles(s);
+      else kept.push(s);
+    }
+    shapes = kept;
   }
 
   function endGame(won) {
@@ -334,14 +355,14 @@
     overlay.className = 'overlay show ' + (won ? 'win' : 'lose');
     overlayText.textContent = won
       ? `All ${popped} shapes destroyed with ${ballsLeft} ball${ballsLeft === 1 ? '' : 's'} to spare.`
-      : `Shapes remaining: ${shapes.length}. You ran out of balls.`;
+      : `Shapes remaining: ${remaining()}. You ran out of balls.`;
   }
 
   function hideOverlay() { overlay.className = 'overlay'; }
 
   function updateStats() {
     statBalls.textContent = ballsLeft;
-    statShapes.textContent = shapes.length;
+    statShapes.textContent = remaining();
     statPopped.textContent = popped;
   }
 
@@ -358,17 +379,10 @@
     if (ball.y - ball.r < 0) { ball.y = ball.r; ball.vy = Math.abs(ball.vy) * settings.elasticity; }
 
     // bottom -> round over
-    if (ball.y + ball.r >= H) {
-      ballsLeft--;
-      ball = null;
-      updateStats();
-      if (shapes.length === 0) { endGame(true); return; }
-      if (ballsLeft <= 0) { endGame(false); return; }
-      nextRound();
-      return;
-    }
+    if (ball.y + ball.r >= H) { endRound(); return; }
 
-    // shape collisions (iterate over copy since shapes get removed)
+    // shape collisions: shapes stay put, so the ball can bounce off the same
+    // shape again and again during this round
     for (let i = shapes.length - 1; i >= 0; i--) {
       const s = shapes[i];
       const res = collide(ball, s);
@@ -384,13 +398,36 @@
         ball.x += nx * 1.5; ball.y += ny * 1.5;
         spawnParticles(s);
         playBounce();
-        shapes.splice(i, 1);
-        popped++;
-        updateStats();
-        if (shapes.length === 0) { endGame(true); return; }
+        s.pulse = 1;
+        s.hits++;
+        if (!s.hit) { s.hit = true; popped++; }
+        // The 10th hit breaks the shape out immediately, so the ball can't be
+        // trapped in a pocket formed by shapes it has already cleared.
+        if (s.hits >= MAX_HITS) {
+          shapes.splice(i, 1);
+          spawnParticles(s);
+          updateStats();
+          if (remaining() === 0) { endRound(); return; }
+        }
         break; // one shape per frame is enough
       }
     }
+
+    // safety: with shapes still on the board the ball can come to rest on one.
+    // If it's been crawling for a while, call the round over.
+    const speed = Math.hypot(ball.vx, ball.vy);
+    if (speed < 45) ball.stall += dt; else ball.stall = 0;
+    if (ball.stall > 2.5) endRound();
+  }
+
+  function endRound() {
+    ballsLeft--;
+    ball = null;
+    clearHitShapes();
+    updateStats();
+    if (remaining() === 0) { endGame(true); return; }
+    if (ballsLeft <= 0) { endGame(false); return; }
+    nextRound();
   }
 
   // Returns {nx, ny, px, py} if ball collides with shape, else null.
@@ -548,6 +585,10 @@
     const cols = COLORS[s.type];
     ctx.save();
     ctx.translate(s.x, s.y);
+    if (s.pulse > 0) ctx.globalAlpha = 1;
+    // already cleared this round: fades further as it accumulates hits,
+    // becoming visibly fragile right before the 10-hit break-out
+    else if (s.hit) ctx.globalAlpha = 0.34 - 0.22 * (Math.min(s.hits, MAX_HITS) / MAX_HITS);
     const grad = ctx.createLinearGradient(-s.w / 2, -s.h / 2, s.w / 2, s.h / 2);
     grad.addColorStop(0, cols[1]);
     grad.addColorStop(1, cols[0]);
@@ -569,6 +610,14 @@
       roundRect(ctx, x, y, s.w, s.h, s.type === 'square' ? 5 : 3);
       ctx.fill(); ctx.stroke();
     }
+    if (s.pulse > 0) {
+      // expanding ring flash on each hit
+      ctx.globalAlpha = s.pulse * 0.8;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      const rr = s.r * (1 + (1 - s.pulse) * 0.5);
+      ctx.beginPath(); ctx.arc(0, 0, rr, 0, Math.PI * 2); ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -583,6 +632,7 @@
 
   // ---------- particles update ----------
   function stepParticles(dt) {
+    for (const s of shapes) if (s.pulse > 0) s.pulse = Math.max(0, s.pulse - dt * 4);
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
       p.life -= dt;
