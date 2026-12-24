@@ -1,0 +1,1492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Function Grapher</title>
+<style>
+  * { box-sizing: border-box; }
+  :root {
+    --bg: #f1f5f9;
+    --panel: #ffffff;
+    --text: #0f172a;
+    --muted: #64748b;
+    --border: #e2e8f0;
+    --accent: #2563eb;
+    --accent-dark: #1d4ed8;
+    --danger: #dc2626;
+    --radius: 16px;
+  }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: radial-gradient(circle at top left, #e0e7ff 0, transparent 35%), var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+  }
+  button, input, select { font: inherit; }
+  .app { max-width: 1600px; margin: 0 auto; padding: 24px; }
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .logo {
+    width: 48px; height: 48px; border-radius: 14px;
+    background: linear-gradient(135deg, #2563eb, #7c3aed);
+    color: white; display: grid; place-items: center;
+    font-size: 26px; font-weight: 700;
+    box-shadow: 0 8px 20px rgba(37,99,235,.25);
+  }
+  h1 { margin: 0; font-size: 24px; letter-spacing: -0.02em; }
+  .brand p { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+  .layout { display: grid; grid-template-columns: 390px minmax(0, 1fr); gap: 24px; align-items: start; }
+  .controls { display: flex; flex-direction: column; gap: 16px; }
+  .panel {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 18px;
+    box-shadow: 0 10px 30px rgba(15,23,42,.06);
+  }
+  .panel h2 { margin: 0 0 12px; font-size: 15px; letter-spacing: -0.01em; }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+  .panel-head h2 { margin: 0; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .field { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); font-weight: 600; }
+  .field input, .field select {
+    width: 100%; border: 1px solid #cbd5e1; border-radius: 9px;
+    padding: 8px 10px; background: #fff; color: var(--text);
+    font-size: 14px; font-weight: 500; outline: none;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .field input:focus, .field select:focus {
+    border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37,99,235,.12);
+  }
+  .field input:disabled { background: #f1f5f9; color: #94a3b8; cursor: not-allowed; }
+  .field input[type="range"] { padding: 0; border: none; accent-color: var(--accent); }
+  .checkbox { display: flex; align-items: center; gap: 8px; font-size: 13px; color: #334155; cursor: pointer; user-select: none; }
+  .checkbox input { accent-color: var(--accent); width: 16px; height: 16px; }
+  .btn {
+    border: none; border-radius: 10px; padding: 10px 16px;
+    background: #e2e8f0; color: #0f172a; font-weight: 700; font-size: 13px;
+    cursor: pointer; transition: transform .1s, background .15s, box-shadow .15s;
+  }
+  .btn:hover { background: #cbd5e1; }
+  .btn:active { transform: translateY(1px); }
+  .btn.primary {
+    background: linear-gradient(135deg, #2563eb, #4f46e5);
+    color: white; box-shadow: 0 8px 20px rgba(37,99,235,.25);
+  }
+  .btn.primary:hover { background: linear-gradient(135deg, #1d4ed8, #4338ca); }
+  .btn.small { padding: 7px 11px; font-size: 12px; border-radius: 8px; }
+  .btn:disabled { opacity: .5; cursor: not-allowed; }
+  .icon-btn {
+    border: none; background: transparent; color: #64748b;
+    font-size: 20px; line-height: 1; cursor: pointer;
+    padding: 2px 6px; border-radius: 6px;
+  }
+  .icon-btn:hover { background: #fee2e2; color: #dc2626; }
+  .icon-btn:disabled { opacity: .3; cursor: not-allowed; }
+  .function-card {
+    background: #f8fafc; border: 1px solid var(--border);
+    border-left: 4px solid var(--fn-color, #2563eb);
+    border-radius: 12px; padding: 14px; margin-bottom: 12px;
+  }
+  .function-card:last-child { margin-bottom: 0; }
+  .function-card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .function-index { font-weight: 800; color: var(--fn-color, #2563eb); font-size: 14px; }
+  .function-card-actions { display: flex; align-items: center; gap: 6px; }
+  .options-toggle {
+    display: flex; align-items: center; gap: 4px;
+    border: 1px solid #cbd5e1; background: #fff; color: #475569;
+    border-radius: 8px; padding: 4px 8px; font-size: 12px; font-weight: 600;
+    cursor: pointer; transition: background .15s, border-color .15s;
+  }
+  .options-toggle:hover { background: #f1f5f9; border-color: #94a3b8; }
+  .options-toggle .chevron { font-size: 10px; line-height: 1; }
+  .function-options { margin-top: 10px; }
+  .function-card .field { margin-bottom: 10px; }
+  .function-card .field:last-child { margin-bottom: 0; }
+  .style-grid, .endpoint-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+  .endpoint-row { margin-bottom: 10px; }
+  .constant-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .constant-row input {
+    width: 100%; border: 1px solid #cbd5e1; border-radius: 8px;
+    padding: 7px 9px; font-size: 13px; outline: none;
+  }
+  .constant-row input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37,99,235,.12); }
+  .constant-error { grid-column: 1 / -1; }
+  .error { color: var(--danger); font-size: 12px; line-height: 1.4; margin-top: 6px; }
+  .error:empty { display: none; }
+  .hint { margin: 10px 0 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+  .help ul { margin: 0; padding-left: 18px; color: #475569; font-size: 12px; line-height: 1.7; }
+  .help code { background: #eef2ff; color: #3730a3; padding: 1px 5px; border-radius: 5px; font-size: 11px; }
+  .graph-panel {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: var(--radius); padding: 18px;
+    box-shadow: 0 10px 30px rgba(15,23,42,.06);
+    position: sticky; top: 24px;
+  }
+  .graph-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+  .graph-header h2 { margin: 0; font-size: 15px; }
+  .status { margin-top: 4px; color: var(--muted); font-size: 12px; }
+  .canvas-wrap {
+    position: relative; width: 100%; height: 620px;
+    border: 1px solid var(--border); border-radius: 12px;
+    overflow: hidden; background: #fff;
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px; }
+  .legend-item { display: flex; align-items: center; gap: 5px; font-size: 12px; color: #475569; }
+  .legend-swatch { width: 10px; height: 10px; border-radius: 50%; }
+  @media (max-width: 1100px) {
+    .layout { grid-template-columns: 1fr; }
+    .graph-panel { position: static; }
+    .canvas-wrap { height: 520px; }
+  }
+  @media (max-width: 640px) {
+    .app { padding: 12px; }
+    .topbar { flex-direction: column; align-items: stretch; }
+    .brand { align-items: flex-start; }
+    .grid-2, .style-grid, .endpoint-row, .constant-row { grid-template-columns: 1fr; }
+    .constant-row .icon-btn { justify-self: start; }
+    .canvas-wrap { height: 420px; }
+    h1 { font-size: 20px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">∫</div>
+      <div>
+        <h1>Function Grapher</h1>
+        <p>Plot single-variable functions with custom domains, constants, and styles.</p>
+      </div>
+    </div>
+    <button id="exportBtn" class="btn primary" type="button">Export PNG</button>
+  </header>
+  <main class="layout">
+    <aside class="controls">
+      <section class="panel">
+        <h2>Viewing window</h2>
+        <div class="grid-2">
+          <label class="field">x min<input id="xmin" type="number" step="any" value="-5"></label>
+          <label class="field">x max<input id="xmax" type="number" step="any" value="5"></label>
+          <label class="field">y min<input id="ymin" type="number" step="any" value="-5"></label>
+          <label class="field">y max<input id="ymax" type="number" step="any" value="5"></label>
+        </div>
+        <div class="grid-2" style="margin-top:10px">
+          <label class="field">Grid x spacing<input id="gridX" type="number" step="any" min="0" value="1"></label>
+          <label class="field">Grid y spacing<input id="gridY" type="number" step="any" min="0" value="1"></label>
+        </div>
+        <div id="windowError" class="error"></div>
+        <button id="resetViewBtn" class="btn small" type="button" style="margin-top:10px">Reset view</button>
+      </section>
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Functions</h2>
+          <button id="addFunctionBtn" class="btn small" type="button">+ Add function</button>
+        </div>
+        <div id="functionsList"></div>
+      </section>
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Constants</h2>
+          <button id="addConstantBtn" class="btn small" type="button">+ Add constant</button>
+        </div>
+        <div id="constantsList"></div>
+        <p class="hint">Built-in constants: <code>pi</code> and <code>e</code>. Add custom constants such as <code>a = 5</code>, then use them in formulas.</p>
+      </section>
+      <section class="panel help">
+        <h2>Syntax</h2>
+        <ul>
+          <li><code>x^2</code>, <code>2x+1</code>, <code>(x+1)(x-1)</code></li>
+          <li><code>sqrt(x)</code>, <code>sqrt[3](x)</code> for nth roots</li>
+          <li><code>sin(x)</code>, <code>cos(x)</code>, <code>tan(x)</code>, <code>csc(x)</code>, <code>sec(x)</code>, <code>cot(x)</code></li>
+          <li><code>arcsin(x)</code>, <code>arccos(x)</code>, <code>arctan(x)</code></li>
+          <li><code>log(x)</code> base 10, <code>ln(x)</code> natural, <code>log[2](x)</code> or <code>log(2,x)</code> arbitrary base</li>
+          <li>Also: <code>abs(x)</code>, <code>floor(x)</code>, <code>ceil(x)</code>, <code>round(x)</code>, <code>min(x,y)</code>, <code>max(x,y)</code></li>
+          <li>Angles are in radians. Implicit multiplication is supported.</li>
+        </ul>
+      </section>
+    </aside>
+    <section class="graph-panel">
+      <div class="graph-header">
+        <div>
+          <h2>Graph</h2>
+          <div id="graphStatus" class="status"></div>
+        </div>
+        <div id="legend" class="legend"></div>
+      </div>
+      <div class="canvas-wrap"><canvas id="graphCanvas"></canvas></div>
+      <div id="globalError" class="error"></div>
+    </section>
+  </main>
+</div>
+<script>
+// === PARSER START ===
+var BUILTIN_CONSTANTS = { pi: Math.PI, e: Math.E };
+
+var FUNCTION_ALIASES = {
+  sin: 'sin', cos: 'cos', tan: 'tan', csc: 'csc', sec: 'sec', cot: 'cot',
+  arcsin: 'asin', asin: 'asin',
+  arccos: 'acos', acos: 'acos',
+  arctan: 'atan', atan: 'atan',
+  arccsc: 'acsc', acsc: 'acsc',
+  arcsec: 'asec', asec: 'asec',
+  arccot: 'acot', acot: 'acot',
+  ln: 'ln', log: 'log', log10: 'log10', log2: 'log2', sqrt: 'sqrt',
+  abs: 'abs', floor: 'floor', ceil: 'ceil', round: 'round',
+  min: 'min', max: 'max'
+};
+
+function canonicalFunctionName(name) {
+  return Object.prototype.hasOwnProperty.call(FUNCTION_ALIASES, name) ? FUNCTION_ALIASES[name] : null;
+}
+
+function ParseError(message, position) {
+  this.name = 'ParseError';
+  this.message = message;
+  this.position = position;
+}
+
+function tokenize(input) {
+  var tokens = [];
+  var i = 0;
+  while (i < input.length) {
+    var ch = input.charAt(i);
+    if (/\s/.test(ch)) { i++; continue; }
+    if (/[0-9.]/.test(ch)) {
+      var start = i;
+      var dot = false;
+      while (i < input.length && /[0-9.]/.test(input.charAt(i))) {
+        if (input.charAt(i) === '.') {
+          if (dot) throw new ParseError("Unexpected '.' at position " + (i + 1), i);
+          dot = true;
+        }
+        i++;
+      }
+      if (i < input.length && (input.charAt(i) === 'e' || input.charAt(i) === 'E')) {
+        var j = i + 1;
+        if (j < input.length && (input.charAt(j) === '+' || input.charAt(j) === '-')) j++;
+        if (j < input.length && /[0-9]/.test(input.charAt(j))) {
+          i = j;
+          while (i < input.length && /[0-9]/.test(input.charAt(i))) i++;
+        }
+      }
+      var text = input.substring(start, i);
+      var value = Number(text);
+      if (!isFinite(value)) throw new ParseError("Invalid number '" + text + "'", start);
+      tokens.push({ type: 'number', value: value, text: text, pos: start });
+      continue;
+    }
+    if (/[A-Za-z_]/.test(ch)) {
+      var idStart = i;
+      i++;
+      while (i < input.length && /[A-Za-z0-9_]/.test(input.charAt(i))) i++;
+      tokens.push({ type: 'identifier', name: input.substring(idStart, i), pos: idStart });
+      continue;
+    }
+    if (ch === '*' && input.charAt(i + 1) === '*') {
+      tokens.push({ type: '^', pos: i });
+      i += 2;
+      continue;
+    }
+    if ('+-*/^(),[]'.indexOf(ch) !== -1) {
+      tokens.push({ type: ch, pos: i });
+      i++;
+      continue;
+    }
+    throw new ParseError("Unexpected character '" + ch + "' at position " + (i + 1), i);
+  }
+  tokens.push({ type: 'eof', pos: input.length });
+  return tokens;
+}
+
+function Parser(tokens, context) {
+  this.tokens = tokens;
+  this.index = 0;
+  this.context = context || {};
+}
+
+Parser.prototype.peek = function() {
+  return this.tokens[this.index];
+};
+
+Parser.prototype.consume = function(type) {
+  if (this.peek().type === type) {
+    this.index++;
+    return true;
+  }
+  return false;
+};
+
+Parser.prototype.expect = function(type, message) {
+  if (!this.consume(type)) {
+    throw new ParseError(message || ("Expected '" + type + "'"), this.peek().pos);
+  }
+};
+
+Parser.prototype.parse = function() {
+  var node = this.parseExpression();
+  if (this.peek().type !== 'eof') {
+    throw new ParseError("Unexpected token '" + (this.peek().text || this.peek().type) + "'", this.peek().pos);
+  }
+  return node;
+};
+
+Parser.prototype.parseExpression = function() {
+  var node = this.parseTerm();
+  while (this.peek().type === '+' || this.peek().type === '-') {
+    var op = this.peek().type;
+    this.index++;
+    var right = this.parseTerm();
+    node = { type: 'binary', op: op, left: node, right: right };
+  }
+  return node;
+};
+
+Parser.prototype.startsPrimary = function(t) {
+  return t.type === 'number' || t.type === 'identifier' || t.type === '(';
+};
+
+Parser.prototype.parseTerm = function() {
+  var node = this.parseUnary();
+  while (true) {
+    var t = this.peek();
+    if (t.type === '*' || t.type === '/') {
+      this.index++;
+      var right = this.parseUnary();
+      node = { type: 'binary', op: t.type, left: node, right: right };
+    } else if (this.startsPrimary(t)) {
+      var implicitRight = this.parseUnary();
+      node = { type: 'binary', op: '*', left: node, right: implicitRight };
+    } else {
+      break;
+    }
+  }
+  return node;
+};
+
+Parser.prototype.parseUnary = function() {
+  var t = this.peek();
+  if (t.type === '+' || t.type === '-') {
+    this.index++;
+    var operand = this.parseUnary();
+    return { type: 'unary', op: t.type, operand: operand };
+  }
+  return this.parsePower();
+};
+
+Parser.prototype.parsePower = function() {
+  var base = this.parsePrimary();
+  if (this.peek().type === '^') {
+    this.index++;
+    var exponent = this.parseUnary();
+    return { type: 'binary', op: '^', left: base, right: exponent };
+  }
+  return base;
+};
+
+Parser.prototype.parsePrimary = function() {
+  var t = this.peek();
+  if (t.type === 'number') {
+    this.index++;
+    return { type: 'number', value: t.value };
+  }
+  if (t.type === 'identifier') {
+    this.index++;
+    var name = t.name;
+    if ((name === 'sqrt' || name === 'log') && this.peek().type === '[') {
+      this.index++;
+      var indexNode = this.parseExpression();
+      this.expect(']', "Expected ']' after " + name + " index");
+      var bracketArg;
+      if (this.peek().type === '(') {
+        this.index++;
+        bracketArg = this.parseExpression();
+        this.expect(')', "Expected ')' after " + name + " argument");
+      } else {
+        bracketArg = this.parseUnary();
+      }
+      return { type: 'func', name: name, args: [indexNode, bracketArg] };
+    }
+    if (this.peek().type === '(') {
+      var canonical = canonicalFunctionName(name);
+      if (canonical) {
+        this.index++;
+        var args = [];
+        if (this.peek().type !== ')') {
+          args.push(this.parseExpression());
+          while (this.peek().type === ',') {
+            this.index++;
+            args.push(this.parseExpression());
+          }
+        }
+        this.expect(')', "Expected ')' after " + name);
+        if (!isValidFunctionCall(canonical, args.length)) {
+          throw new ParseError("Wrong number of arguments for " + name, t.pos);
+        }
+        return { type: 'func', name: canonical, args: args };
+      }
+    }
+    if (name === 'x') return { type: 'var' };
+    if (this.context.constants && Object.prototype.hasOwnProperty.call(this.context.constants, name)) {
+      return { type: 'const', name: name, value: this.context.constants[name] };
+    }
+    if (Object.prototype.hasOwnProperty.call(BUILTIN_CONSTANTS, name)) {
+      return { type: 'const', name: name, value: BUILTIN_CONSTANTS[name] };
+    }
+    throw new ParseError("Unknown variable or constant '" + name + "'", t.pos);
+  }
+  if (t.type === '(') {
+    this.index++;
+    var node = this.parseExpression();
+    this.expect(')', "Expected ')'");
+    return node;
+  }
+  throw new ParseError("Expected a number, variable, function, or '('", t.pos);
+};
+
+function isValidFunctionCall(name, count) {
+  if (name === 'sqrt' || name === 'log') return count === 1 || count === 2;
+  if (name === 'min' || name === 'max') return count >= 1;
+  return count === 1;
+}
+
+function evalNode(node, ctx) {
+  switch (node.type) {
+    case 'number': return node.value;
+    case 'var': return ctx.x;
+    case 'const': return node.value;
+    case 'unary': {
+      var v = evalNode(node.operand, ctx);
+      if (!isFinite(v)) return NaN;
+      return node.op === '-' ? -v : v;
+    }
+    case 'binary': {
+      var a = evalNode(node.left, ctx);
+      var b = evalNode(node.right, ctx);
+      if (!isFinite(a) || !isFinite(b)) return NaN;
+      switch (node.op) {
+        case '+': return a + b;
+        case '-': return a - b;
+        case '*': return a * b;
+        case '/': return b === 0 ? NaN : a / b;
+        case '^': return Math.pow(a, b);
+      }
+      return NaN;
+    }
+    case 'func': {
+      var args = [];
+      for (var i = 0; i < node.args.length; i++) {
+        args.push(evalNode(node.args[i], ctx));
+      }
+      return evalFunction(node.name, args);
+    }
+  }
+  return NaN;
+}
+
+function nthRoot(value, n) {
+  if (!isFinite(value) || !isFinite(n) || n === 0) return NaN;
+  if (n === 1) return value;
+  if (n === 2) return value >= 0 ? Math.sqrt(value) : NaN;
+  if (n % 1 === 0) {
+    if (Math.abs(n) % 2 === 1) {
+      var sign = value < 0 ? -1 : 1;
+      return sign * Math.pow(Math.abs(value), 1 / n);
+    }
+    return value >= 0 ? Math.pow(value, 1 / n) : NaN;
+  }
+  return value >= 0 ? Math.pow(value, 1 / n) : NaN;
+}
+
+function evalFunction(name, args) {
+  for (var i = 0; i < args.length; i++) {
+    if (!isFinite(args[i])) return NaN;
+  }
+  switch (name) {
+    case 'sin': return Math.sin(args[0]);
+    case 'cos': return Math.cos(args[0]);
+    case 'tan': return Math.tan(args[0]);
+    case 'csc': {
+      var s = Math.sin(args[0]);
+      return s === 0 ? NaN : 1 / s;
+    }
+    case 'sec': {
+      var c = Math.cos(args[0]);
+      return c === 0 ? NaN : 1 / c;
+    }
+    case 'cot': {
+      var t = Math.tan(args[0]);
+      return t === 0 ? NaN : 1 / t;
+    }
+    case 'asin': return args[0] < -1 || args[0] > 1 ? NaN : Math.asin(args[0]);
+    case 'acos': return args[0] < -1 || args[0] > 1 ? NaN : Math.acos(args[0]);
+    case 'atan': return Math.atan(args[0]);
+    case 'acsc': {
+      var v = args[0];
+      return v === 0 || Math.abs(v) < 1 ? NaN : Math.asin(1 / v);
+    }
+    case 'asec': {
+      var v2 = args[0];
+      return Math.abs(v2) < 1 ? NaN : Math.acos(1 / v2);
+    }
+    case 'acot': return Math.PI / 2 - Math.atan(args[0]);
+    case 'ln': return args[0] > 0 ? Math.log(args[0]) : NaN;
+    case 'log': {
+      if (args.length === 1) {
+        return args[0] > 0 ? Math.log(args[0]) / 2.302585092994046 : NaN;
+      }
+      var base = args[0];
+      var value = args[1];
+      if (base <= 0 || base === 1 || value <= 0) return NaN;
+      return Math.log(value) / Math.log(base);
+    }
+    case 'log10': return args[0] > 0 ? Math.log(args[0]) / 2.302585092994046 : NaN;
+    case 'log2': return args[0] > 0 ? Math.log(args[0]) / 0.6931471805599453 : NaN;
+    case 'sqrt': {
+      if (args.length === 1) return nthRoot(args[0], 2);
+      return nthRoot(args[1], args[0]);
+    }
+    case 'abs': return Math.abs(args[0]);
+    case 'floor': return Math.floor(args[0]);
+    case 'ceil': return Math.ceil(args[0]);
+    case 'round': return Math.round(args[0]);
+    case 'min': return Math.min.apply(Math, args);
+    case 'max': return Math.max.apply(Math, args);
+  }
+  return NaN;
+}
+
+function normalizeFormula(raw) {
+  var s = String(raw || '').trim();
+  s = s.replace(/^\s*[A-Za-z_]\w*\s*\(\s*x\s*\)\s*=\s*/, '');
+  s = s.replace(/^\s*y\s*=\s*/, '');
+  s = s.replace(/^\s*=\s*/, '');
+  return s;
+}
+
+function compileFormula(raw, context) {
+  var s = normalizeFormula(raw);
+  if (!s) throw new ParseError('Enter a formula.', 0);
+  var tokens = tokenize(s);
+  var parser = new Parser(tokens, context);
+  return parser.parse();
+}
+// === PARSER END ===
+
+(function() {
+  'use strict';
+
+  var PALETTE = [
+    { name: 'Blue', value: '#2563eb' },
+    { name: 'Red', value: '#dc2626' },
+    { name: 'Green', value: '#16a34a' },
+    { name: 'Purple', value: '#9333ea' },
+    { name: 'Orange', value: '#ea580c' },
+    { name: 'Cyan', value: '#0891b2' },
+    { name: 'Pink', value: '#db2777' },
+    { name: 'Lime', value: '#65a30d' }
+  ];
+
+  var DEFAULT_WINDOW = { xmin: -5, xmax: 5, ymin: -5, ymax: 5 };
+  var DEFAULT_GRID = { x: 1, y: 1 };
+
+  var state = {
+    window: Object.assign({}, DEFAULT_WINDOW),
+    grid: Object.assign({}, DEFAULT_GRID),
+    functions: [],
+    constants: [],
+    nextFunctionId: 1,
+    nextConstantId: 1
+  };
+
+  var canvas = document.getElementById('graphCanvas');
+  var ctx = canvas.getContext('2d');
+  var functionsList = document.getElementById('functionsList');
+  var constantsList = document.getElementById('constantsList');
+  var legend = document.getElementById('legend');
+  var graphStatus = document.getElementById('graphStatus');
+  var globalError = document.getElementById('globalError');
+  var windowError = document.getElementById('windowError');
+
+  function escapeHtml(value) {
+    return String(value)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function escapeAttr(value) {
+    return escapeHtml(value);
+  }
+
+  function formatNumber(value) {
+    if (!isFinite(value)) return '';
+    if (Math.abs(value) < 1e-12) return '0';
+    var abs = Math.abs(value);
+    if (abs >= 1e6 || abs < 1e-4) {
+      return value.toExponential(3).replace(/\.?0+e/, 'e').replace('e+', 'e');
+    }
+    var rounded = Math.round(value * 10000) / 10000;
+    return String(rounded);
+  }
+
+  function roundRect(context, x, y, w, h, r) {
+    if (w < 2 * r) r = w / 2;
+    if (h < 2 * r) r = h / 2;
+    context.beginPath();
+    context.moveTo(x + r, y);
+    context.arcTo(x + w, y, x + w, y + h, r);
+    context.arcTo(x + w, y + h, x, y + h, r);
+    context.arcTo(x, y + h, x, y, r);
+    context.arcTo(x, y, x + w, y, r);
+    context.closePath();
+  }
+
+  function createFunction(overrides) {
+    var id = state.nextFunctionId++;
+    var color = PALETTE[(id - 1) % PALETTE.length].value;
+    var fn = {
+      id: id,
+      formula: 'x^2',
+      domainAuto: true,
+      domainMin: state.window.xmin,
+      domainMax: state.window.xmax,
+      color: color,
+      thickness: 2,
+      dotted: false,
+      leftEndpoint: 'closed',
+      rightEndpoint: 'closed',
+      optionsOpen: false
+    };
+    if (overrides) {
+      for (var key in overrides) {
+        if (Object.prototype.hasOwnProperty.call(overrides, key)) fn[key] = overrides[key];
+      }
+    }
+    return fn;
+  }
+
+  function createConstant(overrides) {
+    var id = state.nextConstantId++;
+    var constant = { id: id, name: '', value: '' };
+    if (overrides) {
+      for (var key in overrides) {
+        if (Object.prototype.hasOwnProperty.call(overrides, key)) constant[key] = overrides[key];
+      }
+    }
+    return constant;
+  }
+
+  function getFunctionById(id) {
+    for (var i = 0; i < state.functions.length; i++) {
+      if (state.functions[i].id === id) return state.functions[i];
+    }
+    return null;
+  }
+
+  function getConstantById(id) {
+    for (var i = 0; i < state.constants.length; i++) {
+      if (state.constants[i].id === id) return state.constants[i];
+    }
+    return null;
+  }
+
+  function getDomain(fn) {
+    if (fn.domainAuto) return { min: state.window.xmin, max: state.window.xmax };
+    return { min: fn.domainMin, max: fn.domainMax };
+  }
+
+  function renderFunctionList() {
+    var html = '';
+    for (var i = 0; i < state.functions.length; i++) {
+      var fn = state.functions[i];
+      var domain = getDomain(fn);
+      var domainMinValue = isFinite(domain.min) ? domain.min : '';
+      var domainMaxValue = isFinite(domain.max) ? domain.max : '';
+      var colorOptions = '';
+      for (var c = 0; c < PALETTE.length; c++) {
+        var color = PALETTE[c];
+        colorOptions += '<option value="' + color.value + '"' + (fn.color === color.value ? ' selected' : '') + '>' + color.name + '</option>';
+      }
+      var endpointOptions = function(selected) {
+        return '<option value="closed"' + (selected === 'closed' ? ' selected' : '') + '>Closed</option>' +
+               '<option value="open"' + (selected === 'open' ? ' selected' : '') + '>Open</option>' +
+               '<option value="hidden"' + (selected === 'hidden' ? ' selected' : '') + '>Hidden</option>';
+      };
+      html += '<div class="function-card" data-function-id="' + fn.id + '" style="--fn-color:' + fn.color + '">' +
+        '<div class="function-card-head">' +
+          '<span class="function-index">f' + (i + 1) + '</span>' +
+          '<div class="function-card-actions">' +
+            '<button class="options-toggle" type="button" data-field="optionsToggle" aria-expanded="' + (fn.optionsOpen ? 'true' : 'false') + '" aria-controls="function-options-' + fn.id + '">' +
+              '<span class="options-toggle-label">' + (fn.optionsOpen ? 'Hide options' : 'Options') + '</span>' +
+              '<span class="chevron">' + (fn.optionsOpen ? '▲' : '▼') + '</span>' +
+            '</button>' +
+            '<button class="icon-btn remove-function" type="button" title="Remove function"' + (state.functions.length <= 1 ? ' disabled' : '') + '>×</button>' +
+          '</div>' +
+        '</div>' +
+        '<label class="field">Formula' +
+          '<input type="text" class="formula-input" data-field="formula" value="' + escapeAttr(fn.formula) + '" placeholder="e.g. x^2 - a*x" spellcheck="false">' +
+        '</label>' +
+        '<div class="error function-error" data-error-for="' + fn.id + '"></div>' +
+        '<div class="function-options" id="function-options-' + fn.id + '" data-options-for="' + fn.id + '"' + (fn.optionsOpen ? '' : ' hidden') + '>' +
+          '<div class="grid-2">' +
+            '<label class="field">Domain min' +
+              '<input type="number" step="any" data-field="domainMin" value="' + domainMinValue + '"' + (fn.domainAuto ? ' disabled' : '') + '>' +
+            '</label>' +
+            '<label class="field">Domain max' +
+              '<input type="number" step="any" data-field="domainMax" value="' + domainMaxValue + '"' + (fn.domainAuto ? ' disabled' : '') + '>' +
+            '</label>' +
+          '</div>' +
+          '<label class="checkbox" style="margin-top:10px"><input type="checkbox" data-field="domainAuto"' + (fn.domainAuto ? ' checked' : '') + '> Use viewing window</label>' +
+          '<div class="style-grid">' +
+            '<label class="field">Color' +
+              '<select data-field="color">' + colorOptions + '</select>' +
+            '</label>' +
+            '<label class="field">Thickness <output data-thickness-output>' + fn.thickness + '</output> px' +
+              '<input type="range" min="1" max="8" step="1" data-field="thickness" value="' + fn.thickness + '">' +
+            '</label>' +
+          '</div>' +
+          '<label class="checkbox" style="margin-top:10px"><input type="checkbox" data-field="dotted"' + (fn.dotted ? ' checked' : '') + '> Dotted line</label>' +
+          '<div class="endpoint-row">' +
+            '<label class="field">Left endpoint' +
+              '<select data-field="leftEndpoint">' + endpointOptions(fn.leftEndpoint) + '</select>' +
+            '</label>' +
+            '<label class="field">Right endpoint' +
+              '<select data-field="rightEndpoint">' + endpointOptions(fn.rightEndpoint) + '</select>' +
+            '</label>' +
+          '</div>' +
+          '<p class="hint" style="margin-top:0">Endpoint markers apply to the left and right edges of this function’s domain.</p>' +
+        '</div>' +
+      '</div>';
+    }
+    functionsList.innerHTML = html;
+  }
+
+  function renderConstantsList() {
+    if (state.constants.length === 0) {
+      constantsList.innerHTML = '<p class="hint" style="margin:0">No custom constants yet.</p>';
+      return;
+    }
+    var html = '';
+    for (var i = 0; i < state.constants.length; i++) {
+      var c = state.constants[i];
+      html += '<div class="constant-row" data-constant-id="' + c.id + '">' +
+        '<input type="text" data-field="name" value="' + escapeAttr(c.name) + '" placeholder="name" spellcheck="false">' +
+        '<input type="number" step="any" data-field="value" value="' + escapeAttr(c.value) + '" placeholder="value">' +
+        '<button class="icon-btn remove-constant" type="button" title="Remove constant">×</button>' +
+        '<div class="error constant-error" data-error-for="' + c.id + '"></div>' +
+      '</div>';
+    }
+    constantsList.innerHTML = html;
+  }
+
+  function renderLegend(compiledFunctions) {
+    var html = '';
+    for (var i = 0; i < compiledFunctions.length; i++) {
+      var item = compiledFunctions[i];
+      html += '<span class="legend-item"><span class="legend-swatch" style="background:' + item.fn.color + '"></span>f' + (state.functions.indexOf(item.fn) + 1) + '</span>';
+    }
+    legend.innerHTML = html;
+  }
+
+  function setFunctionError(id, message) {
+    var el = functionsList.querySelector('[data-error-for="' + id + '"]');
+    if (el) el.textContent = message || '';
+  }
+
+  function setConstantError(id, message) {
+    var el = constantsList.querySelector('[data-error-for="' + id + '"]');
+    if (el) el.textContent = message || '';
+  }
+
+  function clearAllErrors() {
+    var errors = functionsList.querySelectorAll('.function-error');
+    for (var i = 0; i < errors.length; i++) errors[i].textContent = '';
+    var constErrors = constantsList.querySelectorAll('.constant-error');
+    for (var j = 0; j < constErrors.length; j++) constErrors[j].textContent = '';
+    globalError.textContent = '';
+    windowError.textContent = '';
+  }
+
+  function buildContext() {
+    var constants = Object.create(null);
+    var errors = [];
+    constants.pi = Math.PI;
+    constants.e = Math.E;
+    var seen = Object.create(null);
+    for (var i = 0; i < state.constants.length; i++) {
+      var c = state.constants[i];
+      var name = String(c.name == null ? '' : c.name).trim();
+      var valueText = String(c.value == null ? '' : c.value).trim();
+      if (!name) {
+        errors.push({ id: c.id, message: 'Name is required.' });
+        continue;
+      }
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name)) {
+        errors.push({ id: c.id, message: 'Use letters, numbers, and underscores; start with a letter or underscore.' });
+        continue;
+      }
+      if (name === 'x' || Object.prototype.hasOwnProperty.call(BUILTIN_CONSTANTS, name) || canonicalFunctionName(name)) {
+        errors.push({ id: c.id, message: 'That name is reserved.' });
+        continue;
+      }
+      if (Object.prototype.hasOwnProperty.call(seen, name)) {
+        errors.push({ id: c.id, message: 'Duplicate constant name.' });
+        continue;
+      }
+      if (!valueText) {
+        errors.push({ id: c.id, message: 'Value is required.' });
+        continue;
+      }
+      var value = Number(valueText);
+      if (!isFinite(value)) {
+        errors.push({ id: c.id, message: 'Value must be a finite number.' });
+        continue;
+      }
+      constants[name] = value;
+      seen[name] = true;
+    }
+    return { constants: constants, errors: errors };
+  }
+
+  function readNumberInput(id) {
+    var el = document.getElementById(id);
+    var text = String(el.value == null ? '' : el.value).trim();
+    if (!text) return { error: 'Please fill in all fields.' };
+    var value = Number(text);
+    if (!isFinite(value)) return { error: 'Values must be finite numbers.' };
+    return { value: value };
+  }
+
+  function readWindowInputs() {
+    var xmin = readNumberInput('xmin');
+    if (xmin.error) return { error: xmin.error };
+    var xmax = readNumberInput('xmax');
+    if (xmax.error) return { error: xmax.error };
+    var ymin = readNumberInput('ymin');
+    if (ymin.error) return { error: ymin.error };
+    var ymax = readNumberInput('ymax');
+    if (ymax.error) return { error: ymax.error };
+    if (xmin.value >= xmax.value) return { error: 'x min must be less than x max.' };
+    if (ymin.value >= ymax.value) return { error: 'y min must be less than y max.' };
+    return { value: { xmin: xmin.value, xmax: xmax.value, ymin: ymin.value, ymax: ymax.value } };
+  }
+
+  function readGridInputs() {
+    var gx = readNumberInput('gridX');
+    if (gx.error) return { error: 'Grid spacing must be positive finite numbers.' };
+    var gy = readNumberInput('gridY');
+    if (gy.error) return { error: 'Grid spacing must be positive finite numbers.' };
+    if (gx.value <= 0 || gy.value <= 0) return { error: 'Grid spacing must be positive.' };
+    return { value: { x: gx.value, y: gy.value } };
+  }
+
+  function updateGraph() {
+    clearAllErrors();
+
+    var windowResult = readWindowInputs();
+    if (windowResult.error) {
+      windowError.textContent = windowResult.error;
+      globalError.textContent = windowResult.error;
+      return null;
+    }
+    state.window = windowResult.value;
+
+    var gridResult = readGridInputs();
+    if (gridResult.error) {
+      windowError.textContent = gridResult.error;
+      globalError.textContent = gridResult.error;
+      return null;
+    }
+    state.grid = gridResult.value;
+
+    for (var i = 0; i < state.functions.length; i++) {
+      var fn = state.functions[i];
+      if (fn.domainAuto) {
+        var card = functionsList.querySelector('[data-function-id="' + fn.id + '"]');
+        if (card) {
+          var minInput = card.querySelector('[data-field="domainMin"]');
+          var maxInput = card.querySelector('[data-field="domainMax"]');
+          if (minInput) minInput.value = state.window.xmin;
+          if (maxInput) maxInput.value = state.window.xmax;
+        }
+      }
+    }
+
+    var contextResult = buildContext();
+    for (var c = 0; c < contextResult.errors.length; c++) {
+      setConstantError(contextResult.errors[c].id, contextResult.errors[c].message);
+    }
+
+    var compiled = [];
+    var functionErrors = [];
+    for (var f = 0; f < state.functions.length; f++) {
+      var fn = state.functions[f];
+      var domain = getDomain(fn);
+      if (!isFinite(domain.min) || !isFinite(domain.max) || domain.min >= domain.max) {
+        functionErrors.push({ id: fn.id, message: 'Domain min must be less than domain max.' });
+        continue;
+      }
+      try {
+        var ast = compileFormula(fn.formula, contextResult);
+        compiled.push({ fn: fn, ast: ast, domain: domain });
+      } catch (err) {
+        var message = err && err.message ? err.message : 'Invalid formula.';
+        if (err && typeof err.position === 'number') {
+          message += ' (at position ' + (err.position + 1) + ')';
+        }
+        functionErrors.push({ id: fn.id, message: message });
+      }
+    }
+
+    for (var e = 0; e < functionErrors.length; e++) {
+      setFunctionError(functionErrors[e].id, functionErrors[e].message);
+    }
+
+    renderLegend(compiled);
+    drawGraph(compiled);
+    updateStatus(compiled.length, functionErrors.length, contextResult.errors.length);
+    return compiled;
+  }
+
+  function updateStatus(plottedCount, functionErrorCount, constantErrorCount) {
+    var parts = [];
+    parts.push(plottedCount + (plottedCount === 1 ? ' function plotted' : ' functions plotted'));
+    if (functionErrorCount > 0) parts.push(functionErrorCount + ' function error' + (functionErrorCount === 1 ? '' : 's'));
+    if (constantErrorCount > 0) parts.push(constantErrorCount + ' constant error' + (constantErrorCount === 1 ? '' : 's'));
+    graphStatus.textContent = parts.join(' · ');
+  }
+
+  function drawGraph(compiledFunctions) {
+    var wrap = canvas.parentElement;
+    var rect = wrap.getBoundingClientRect();
+    var width = Math.max(300, Math.floor(rect.width));
+    var height = Math.max(300, Math.floor(rect.height));
+    var dpr = window.devicePixelRatio || 1;
+    if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+    }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    renderGraph(ctx, width, height, compiledFunctions);
+  }
+
+  function renderGraph(targetCtx, width, height, compiledFunctions) {
+    targetCtx.clearRect(0, 0, width, height);
+    targetCtx.fillStyle = '#ffffff';
+    targetCtx.fillRect(0, 0, width, height);
+    var win = state.window;
+    var grid = state.grid;
+    var xToPx = function(x) { return (x - win.xmin) / (win.xmax - win.xmin) * width; };
+    var yToPx = function(y) { return height - (y - win.ymin) / (win.ymax - win.ymin) * height; };
+    var gridDrawn = drawGrid(targetCtx, width, height, win, grid, xToPx, yToPx);
+    drawAxes(targetCtx, width, height, win, xToPx, yToPx);
+    if (gridDrawn) drawTickLabels(targetCtx, width, height, win, grid, xToPx, yToPx);
+    for (var i = 0; i < compiledFunctions.length; i++) {
+      drawFunction(targetCtx, width, height, compiledFunctions[i], win, xToPx, yToPx);
+    }
+    drawLegendOnCanvas(targetCtx, width, compiledFunctions, state.functions);
+  }
+
+  function drawGrid(context, width, height, win, grid, xToPx, yToPx) {
+    var xCount = Math.floor(win.xmax / grid.x) - Math.ceil(win.xmin / grid.x) + 1;
+    var yCount = Math.floor(win.ymax / grid.y) - Math.ceil(win.ymin / grid.y) + 1;
+    if (xCount > 2000 || yCount > 2000) {
+      globalError.textContent = 'Grid spacing is too small; increase it to avoid a very dense grid.';
+      return false;
+    }
+    context.save();
+    context.strokeStyle = '#e5e7eb';
+    context.lineWidth = 1;
+    var xStart = Math.ceil(win.xmin / grid.x - 1e-9);
+    var xEnd = Math.floor(win.xmax / grid.x + 1e-9);
+    for (var i = xStart; i <= xEnd; i++) {
+      var x = i * grid.x;
+      var px = xToPx(x);
+      if (px < 0 || px > width) continue;
+      context.beginPath();
+      context.moveTo(px, 0);
+      context.lineTo(px, height);
+      context.stroke();
+    }
+    var yStart = Math.ceil(win.ymin / grid.y - 1e-9);
+    var yEnd = Math.floor(win.ymax / grid.y + 1e-9);
+    for (var j = yStart; j <= yEnd; j++) {
+      var y = j * grid.y;
+      var py = yToPx(y);
+      if (py < 0 || py > height) continue;
+      context.beginPath();
+      context.moveTo(0, py);
+      context.lineTo(width, py);
+      context.stroke();
+    }
+    context.restore();
+    return true;
+  }
+
+  function drawAxes(context, width, height, win, xToPx, yToPx) {
+    context.save();
+    context.strokeStyle = '#334155';
+    context.lineWidth = 1.5;
+    if (win.ymin <= 0 && win.ymax >= 0) {
+      var y = yToPx(0);
+      context.beginPath();
+      context.moveTo(0, y);
+      context.lineTo(width, y);
+      context.stroke();
+    }
+    if (win.xmin <= 0 && win.xmax >= 0) {
+      var x = xToPx(0);
+      context.beginPath();
+      context.moveTo(x, 0);
+      context.lineTo(x, height);
+      context.stroke();
+    }
+    context.restore();
+  }
+
+  function drawTickLabels(context, width, height, win, grid, xToPx, yToPx) {
+    var xStart = Math.ceil(win.xmin / grid.x - 1e-9);
+    var xEnd = Math.floor(win.xmax / grid.x + 1e-9);
+    var yStart = Math.ceil(win.ymin / grid.y - 1e-9);
+    var yEnd = Math.floor(win.ymax / grid.y + 1e-9);
+    var xCount = xEnd - xStart + 1;
+    var yCount = yEnd - yStart + 1;
+    var xLabelEvery = Math.max(1, Math.ceil(xCount / 12));
+    var yLabelEvery = Math.max(1, Math.ceil(yCount / 12));
+    var xAxisVisible = win.ymin <= 0 && win.ymax >= 0;
+    var yAxisVisible = win.xmin <= 0 && win.xmax >= 0;
+    var xAxisY = xAxisVisible ? yToPx(0) : null;
+    var yAxisX = yAxisVisible ? xToPx(0) : null;
+
+    var xLabelY = height - 8;
+    if (xAxisVisible) {
+      xLabelY = xAxisY < height - 30 ? xAxisY + 16 : xAxisY - 12;
+    }
+    xLabelY = Math.max(12, Math.min(height - 4, xLabelY));
+
+    var yLabelX = 6;
+    var yAlign = 'left';
+    if (yAxisVisible) {
+      if (yAxisX > 50) {
+        yLabelX = yAxisX - 6;
+        yAlign = 'right';
+      } else {
+        yLabelX = yAxisX + 6;
+        yAlign = 'left';
+      }
+    }
+    yLabelX = Math.max(4, Math.min(width - 4, yLabelX));
+
+    context.save();
+    context.font = '11px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    context.fillStyle = '#64748b';
+    context.textAlign = 'center';
+    context.textBaseline = 'middle';
+    for (var i = xStart; i <= xEnd; i++) {
+      if ((i - xStart) % xLabelEvery !== 0) continue;
+      var x = i * grid.x;
+      if (xAxisVisible && yAxisVisible && Math.abs(x) < 1e-12) continue;
+      var px = xToPx(x);
+      if (px < 4 || px > width - 4) continue;
+      context.fillText(formatNumber(x), px, xLabelY);
+    }
+    context.textAlign = yAlign;
+    for (var j = yStart; j <= yEnd; j++) {
+      if ((j - yStart) % yLabelEvery !== 0) continue;
+      var y = j * grid.y;
+      if (xAxisVisible && yAxisVisible && Math.abs(y) < 1e-12) continue;
+      var py = yToPx(y);
+      if (py < 4 || py > height - 4) continue;
+      context.fillText(formatNumber(y), yLabelX, py);
+    }
+    if (xAxisVisible && yAxisVisible) {
+      var originX = yAxisX > 50 ? yAxisX - 6 : yAxisX + 6;
+      var originY = xAxisY < height - 30 ? xAxisY + 16 : xAxisY - 12;
+      originX = Math.max(4, Math.min(width - 4, originX));
+      originY = Math.max(12, Math.min(height - 4, originY));
+      context.textAlign = yAxisX > 50 ? 'right' : 'left';
+      context.fillText('0', originX, originY);
+    }
+    context.restore();
+  }
+
+  function drawFunction(context, width, height, item, win, xToPx, yToPx) {
+    var fn = item.fn;
+    var ast = item.ast;
+    var domain = item.domain;
+    var start = Math.max(domain.min, win.xmin);
+    var end = Math.min(domain.max, win.xmax);
+    if (start > end) return;
+
+    var samples = Math.max(2, Math.min(6000, Math.ceil(width * 4)));
+    var segments = [];
+    var current = [];
+    var lastPy = null;
+
+    function endSegment() {
+      if (current.length > 1) segments.push(current);
+      current = [];
+      lastPy = null;
+    }
+
+    for (var i = 0; i <= samples; i++) {
+      var x = start + (end - start) * i / samples;
+      var y = evalNode(ast, { x: x });
+      if (!isFinite(y)) {
+        endSegment();
+        continue;
+      }
+      var py = yToPx(y);
+      if (!isFinite(py) || Math.abs(py) > 1e6) {
+        endSegment();
+        continue;
+      }
+      var px = xToPx(x);
+      if (current.length > 0 && Math.abs(py - lastPy) > height * 4) {
+        endSegment();
+      }
+      current.push({ x: px, y: py });
+      lastPy = py;
+    }
+    endSegment();
+
+    context.save();
+    context.strokeStyle = fn.color;
+    context.lineWidth = fn.thickness;
+    context.lineCap = 'round';
+    context.lineJoin = 'round';
+    if (fn.dotted) {
+      context.setLineDash([1, 5]);
+    } else {
+      context.setLineDash([]);
+    }
+    for (var s = 0; s < segments.length; s++) {
+      var seg = segments[s];
+      if (seg.length < 2) continue;
+      context.beginPath();
+      context.moveTo(seg[0].x, seg[0].y);
+      for (var p = 1; p < seg.length; p++) {
+        context.lineTo(seg[p].x, seg[p].y);
+      }
+      context.stroke();
+    }
+    context.restore();
+
+    drawEndpointMarker(context, item, domain.min, 'left', win, xToPx, yToPx);
+    drawEndpointMarker(context, item, domain.max, 'right', win, xToPx, yToPx);
+  }
+
+  function drawEndpointMarker(context, item, x, side, win, xToPx, yToPx) {
+    var fn = item.fn;
+    var ast = item.ast;
+    var domain = item.domain;
+    var style = side === 'left' ? fn.leftEndpoint : fn.rightEndpoint;
+    if (style === 'hidden') return;
+    if (x < win.xmin - 1e-9 || x > win.xmax + 1e-9) return;
+    var y = evalNode(ast, { x: x });
+    if (!isFinite(y)) {
+      var eps = Math.max(1e-12, Math.min(1e-6, (domain.max - domain.min) * 1e-6));
+      var insideX = side === 'left' ? x + eps : x - eps;
+      if (insideX < domain.min || insideX > domain.max) return;
+      y = evalNode(ast, { x: insideX });
+    }
+    if (!isFinite(y)) return;
+    if (y < win.ymin - 1e-9 || y > win.ymax + 1e-9) return;
+    var px = xToPx(x);
+    var py = yToPx(y);
+    var radius = 4.5;
+    context.save();
+    context.beginPath();
+    context.arc(px, py, radius, 0, Math.PI * 2);
+    if (style === 'closed') {
+      context.fillStyle = fn.color;
+      context.fill();
+      context.strokeStyle = '#ffffff';
+      context.lineWidth = 1.5;
+      context.stroke();
+    } else {
+      context.fillStyle = '#ffffff';
+      context.fill();
+      context.strokeStyle = fn.color;
+      context.lineWidth = 2;
+      context.stroke();
+    }
+    context.restore();
+  }
+
+  function drawLegendOnCanvas(context, width, compiledFunctions, allFunctions) {
+    if (compiledFunctions.length === 0) return;
+    var padding = 12;
+    var itemHeight = 20;
+    var lineWidth = 18;
+    context.save();
+    context.font = '12px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    var maxTextWidth = 0;
+    for (var i = 0; i < compiledFunctions.length; i++) {
+      var label = 'f' + (allFunctions.indexOf(compiledFunctions[i].fn) + 1);
+      var w = context.measureText(label).width;
+      if (w > maxTextWidth) maxTextWidth = w;
+    }
+    var boxWidth = padding * 2 + lineWidth + 8 + maxTextWidth;
+    var boxHeight = padding * 2 + compiledFunctions.length * itemHeight;
+    var x = 12;
+    var y = 12;
+    context.fillStyle = 'rgba(255,255,255,0.88)';
+    context.strokeStyle = '#e2e8f0';
+    context.lineWidth = 1;
+    roundRect(context, x, y, boxWidth, boxHeight, 8);
+    context.fill();
+    context.stroke();
+    context.textAlign = 'left';
+    context.textBaseline = 'middle';
+    for (var j = 0; j < compiledFunctions.length; j++) {
+      var item = compiledFunctions[j];
+      var label2 = 'f' + (allFunctions.indexOf(item.fn) + 1);
+      var cy = y + padding + itemHeight * j + itemHeight / 2;
+      context.strokeStyle = item.fn.color;
+      context.lineWidth = Math.max(2, item.fn.thickness);
+      context.setLineDash(item.fn.dotted ? [1, 4] : []);
+      context.beginPath();
+      context.moveTo(x + padding, cy);
+      context.lineTo(x + padding + lineWidth, cy);
+      context.stroke();
+      context.setLineDash([]);
+      context.fillStyle = '#334155';
+      context.fillText(label2, x + padding + lineWidth + 8, cy);
+    }
+    context.restore();
+  }
+
+  function nextConstantName() {
+    var letters = 'abcdefghijklmnopqrstuvwxyz';
+    var used = Object.create(null);
+    for (var i = 0; i < state.constants.length; i++) {
+      used[state.constants[i].name] = true;
+    }
+    for (var j = 0; j < letters.length; j++) {
+      if (!used[letters.charAt(j)]) return letters.charAt(j);
+    }
+    var n = 1;
+    while (used['c' + n]) n++;
+    return 'c' + n;
+  }
+
+  function downloadCanvas(canvasEl) {
+    if (canvasEl.toBlob) {
+      canvasEl.toBlob(function(blob) {
+        if (!blob) return;
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement('a');
+        a.href = url;
+        a.download = 'graph.png';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function() { URL.revokeObjectURL(url); }, 1000);
+      }, 'image/png');
+    } else {
+      var dataUrl = canvasEl.toDataURL('image/png');
+      var a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = 'graph.png';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
+  }
+
+  // Window and grid inputs
+  ['xmin', 'xmax', 'ymin', 'ymax', 'gridX', 'gridY'].forEach(function(id) {
+    document.getElementById(id).addEventListener('input', updateGraph);
+  });
+
+  document.getElementById('resetViewBtn').addEventListener('click', function() {
+    document.getElementById('xmin').value = DEFAULT_WINDOW.xmin;
+    document.getElementById('xmax').value = DEFAULT_WINDOW.xmax;
+    document.getElementById('ymin').value = DEFAULT_WINDOW.ymin;
+    document.getElementById('ymax').value = DEFAULT_WINDOW.ymax;
+    document.getElementById('gridX').value = DEFAULT_GRID.x;
+    document.getElementById('gridY').value = DEFAULT_GRID.y;
+    updateGraph();
+  });
+
+  // Functions
+  document.getElementById('addFunctionBtn').addEventListener('click', function() {
+    var fn = createFunction({ formula: 'x', color: PALETTE[state.functions.length % PALETTE.length].value });
+    state.functions.push(fn);
+    renderFunctionList();
+    updateGraph();
+    var card = functionsList.querySelector('[data-function-id="' + fn.id + '"]');
+    if (card) {
+      var input = card.querySelector('[data-field="formula"]');
+      if (input) input.focus();
+    }
+  });
+
+  functionsList.addEventListener('click', function(e) {
+    var toggle = e.target.closest('.options-toggle');
+    if (toggle) {
+      var toggleCard = toggle.closest('.function-card');
+      if (!toggleCard) return;
+      var toggleFn = getFunctionById(Number(toggleCard.getAttribute('data-function-id')));
+      if (!toggleFn) return;
+      toggleFn.optionsOpen = !toggleFn.optionsOpen;
+      var options = toggleCard.querySelector('.function-options');
+      if (options) options.hidden = !toggleFn.optionsOpen;
+      toggle.setAttribute('aria-expanded', toggleFn.optionsOpen ? 'true' : 'false');
+      var label = toggle.querySelector('.options-toggle-label');
+      if (label) label.textContent = toggleFn.optionsOpen ? 'Hide options' : 'Options';
+      var chevron = toggle.querySelector('.chevron');
+      if (chevron) chevron.textContent = toggleFn.optionsOpen ? '▲' : '▼';
+      return;
+    }
+    var removeBtn = e.target.closest('.remove-function');
+    if (!removeBtn) return;
+    var card = removeBtn.closest('.function-card');
+    if (!card) return;
+    var id = Number(card.getAttribute('data-function-id'));
+    if (state.functions.length <= 1) return;
+    state.functions = state.functions.filter(function(fn) { return fn.id !== id; });
+    renderFunctionList();
+    updateGraph();
+  });
+
+  functionsList.addEventListener('input', function(e) {
+    var card = e.target.closest('.function-card');
+    if (!card) return;
+    var fn = getFunctionById(Number(card.getAttribute('data-function-id')));
+    if (!fn) return;
+    var field = e.target.getAttribute('data-field');
+    if (!field) return;
+    if (field === 'formula') {
+      fn.formula = e.target.value;
+      updateGraph();
+    } else if (field === 'domainMin' || field === 'domainMax') {
+      fn.domainAuto = false;
+      var autoCheckbox = card.querySelector('[data-field="domainAuto"]');
+      if (autoCheckbox) autoCheckbox.checked = false;
+      fn[field] = e.target.value === '' ? NaN : Number(e.target.value);
+      updateGraph();
+    } else if (field === 'thickness') {
+      fn.thickness = Number(e.target.value);
+      var output = card.querySelector('[data-thickness-output]');
+      if (output) output.textContent = fn.thickness;
+      updateGraph();
+    }
+  });
+
+  functionsList.addEventListener('change', function(e) {
+    var card = e.target.closest('.function-card');
+    if (!card) return;
+    var fn = getFunctionById(Number(card.getAttribute('data-function-id')));
+    if (!fn) return;
+    var field = e.target.getAttribute('data-field');
+    if (!field) return;
+    if (field === 'domainAuto') {
+      fn.domainAuto = e.target.checked;
+      fn.domainMin = state.window.xmin;
+      fn.domainMax = state.window.xmax;
+      var minInput = card.querySelector('[data-field="domainMin"]');
+      var maxInput = card.querySelector('[data-field="domainMax"]');
+      if (minInput) {
+        minInput.value = state.window.xmin;
+        minInput.disabled = fn.domainAuto;
+      }
+      if (maxInput) {
+        maxInput.value = state.window.xmax;
+        maxInput.disabled = fn.domainAuto;
+      }
+      updateGraph();
+    } else if (field === 'dotted') {
+      fn.dotted = e.target.checked;
+      updateGraph();
+    } else if (field === 'color') {
+      fn.color = e.target.value;
+      card.style.setProperty('--fn-color', fn.color);
+      updateGraph();
+    } else if (field === 'leftEndpoint') {
+      fn.leftEndpoint = e.target.value;
+      updateGraph();
+    } else if (field === 'rightEndpoint') {
+      fn.rightEndpoint = e.target.value;
+      updateGraph();
+    }
+  });
+
+  // Constants
+  document.getElementById('addConstantBtn').addEventListener('click', function() {
+    var c = createConstant({ name: nextConstantName(), value: '1' });
+    state.constants.push(c);
+    renderConstantsList();
+    updateGraph();
+    var row = constantsList.querySelector('[data-constant-id="' + c.id + '"]');
+    if (row) {
+      var input = row.querySelector('[data-field="name"]');
+      if (input) { input.focus(); input.select(); }
+    }
+  });
+
+  constantsList.addEventListener('click', function(e) {
+    var removeBtn = e.target.closest('.remove-constant');
+    if (!removeBtn) return;
+    var row = removeBtn.closest('.constant-row');
+    if (!row) return;
+    var id = Number(row.getAttribute('data-constant-id'));
+    state.constants = state.constants.filter(function(c) { return c.id !== id; });
+    renderConstantsList();
+    updateGraph();
+  });
+
+  constantsList.addEventListener('input', function(e) {
+    var row = e.target.closest('.constant-row');
+    if (!row) return;
+    var c = getConstantById(Number(row.getAttribute('data-constant-id')));
+    if (!c) return;
+    var field = e.target.getAttribute('data-field');
+    if (field === 'name') c.name = e.target.value;
+    else if (field === 'value') c.value = e.target.value;
+    updateGraph();
+  });
+
+  // Export
+  document.getElementById('exportBtn').addEventListener('click', function() {
+    var compiled = updateGraph();
+    if (!compiled) return;
+    var rect = canvas.parentElement.getBoundingClientRect();
+    var width = Math.max(300, Math.floor(rect.width));
+    var height = Math.max(300, Math.floor(rect.height));
+    var scale = 2;
+    var exportCanvas = document.createElement('canvas');
+    exportCanvas.width = Math.round(width * scale);
+    exportCanvas.height = Math.round(height * scale);
+    var exportCtx = exportCanvas.getContext('2d');
+    exportCtx.scale(scale, scale);
+    renderGraph(exportCtx, width, height, compiled);
+    downloadCanvas(exportCanvas);
+  });
+
+  // Responsive redraw
+  var resizeTimer = null;
+  function scheduleUpdate() {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(updateGraph, 80);
+  }
+  window.addEventListener('resize', scheduleUpdate);
+  if (window.ResizeObserver) {
+    new ResizeObserver(scheduleUpdate).observe(canvas.parentElement);
+  }
+
+  // Initial state
+  state.functions.push(createFunction({ formula: 'x^2' }));
+  renderFunctionList();
+  renderConstantsList();
+  updateGraph();
+})();
+</script>
+</body>
+</html>
