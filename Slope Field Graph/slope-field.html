@@ -42,6 +42,11 @@
     --axis-label-bg: rgba(11, 18, 32, 0.82);
     --vector: rgba(125, 211, 252, 0.9);
     --function-color: #fbbf24;
+    --function-color-2: #c084fc;
+    --function-color-3: #34d399;
+    --function-color-4: #fb7185;
+    --function-color-5: #22d3ee;
+    --function-color-6: #a3e635;
     --point: #f472b6;
     --point-label-bg: rgba(15, 23, 42, 0.85);
     --point-label-text: #f9a8d4;
@@ -70,6 +75,11 @@
     --axis-label-bg: rgba(255, 255, 255, 0.82);
     --vector: #075985;
     --function-color: #c2410c;
+    --function-color-2: #7e22ce;
+    --function-color-3: #047857;
+    --function-color-4: #be123c;
+    --function-color-5: #0e7490;
+    --function-color-6: #a16207;
     --point: #be185d;
     --point-label-bg: rgba(255, 255, 255, 0.92);
     --point-label-text: #9d174d;
@@ -201,6 +211,9 @@
   }
   button:hover { filter: brightness(1.1); }
   button:disabled { opacity: 0.55; cursor: default; filter: none; }
+  #functionInputs .function-formula { display: block; }
+  #functionInputs .function-formula + .function-formula { margin-top: 8px; }
+  .add-function-btn { width: 100%; margin-top: 8px; }
   .button-row {
     display: flex;
     gap: 8px;
@@ -343,8 +356,11 @@
 
     <div class="field">
       <label for="functionFormula">Graph f(x) <span style="font-weight:400;text-transform:none">(optional)</span></label>
-      <input type="text" id="functionFormula" placeholder="e.g. sin(x)" spellcheck="false" autocomplete="off">
-      <div class="hint">Enter an expression in x. Leave blank to hide the function curve.</div>
+      <div id="functionInputs">
+        <input type="text" id="functionFormula" class="function-formula" placeholder="e.g. sin(x)" spellcheck="false" autocomplete="off">
+      </div>
+      <div class="hint">Enter expressions in x. Blank fields are ignored; use Add function for more curves.</div>
+      <button type="button" id="addFunctionBtn" class="secondary add-function-btn" title="Add another f(x) formula input">+ Add function</button>
     </div>
 
     <div class="button-row">
@@ -507,11 +523,17 @@
     }
   }
 
-  function drawFunctionGraph(m, w, h, fn) {
+  function functionColor(index) {
+    const paletteIndex = index % 6;
+    const suffix = paletteIndex === 0 ? "" : "-" + (paletteIndex + 1);
+    return cssColor("--function-color" + suffix) || cssColor("--function-color");
+  }
+
+  function drawFunctionGraph(m, w, h, fn, color) {
     if (!fn) return;
     const samples = Math.max(200, Math.floor(w * 2));
     ctx.save();
-    ctx.strokeStyle = cssColor("--function-color");
+    ctx.strokeStyle = color || cssColor("--function-color");
     ctx.lineWidth = 4;
     ctx.lineCap = "round";
     ctx.lineJoin = "round";
@@ -679,13 +701,16 @@
       return false;
     }
 
-    let functionFn = null;
-    const functionSource = $("functionFormula").value.trim();
-    if (functionSource !== "") {
+    const functionGraphs = [];
+    const functionInputs = Array.from(document.querySelectorAll(".function-formula"));
+    for (let i = 0; i < functionInputs.length; i++) {
+      const source = functionInputs[i].value.trim();
+      if (source === "") continue;
       try {
-        functionFn = compileFormula(functionSource);
+        const fn = compileFormula(source);
+        functionGraphs.push({ fn, color: functionColor(functionGraphs.length) });
       } catch (err) {
-        fail("Function graph: " + err.message);
+        fail("Function graph " + (i + 1) + ": " + err.message);
         return false;
       }
     }
@@ -728,7 +753,9 @@
       }
     }
 
-    drawFunctionGraph(m, w, h, functionFn);
+    for (const graph of functionGraphs) {
+      drawFunctionGraph(m, w, h, graph.fn, graph.color);
+    }
 
     // Draw axes and labels above the vectors for readability.
     drawAxes(m, w, h, xTicks, yTicks);
@@ -889,6 +916,22 @@
     clearTimeout(debounce);
     debounce = setTimeout(render, 250);
   }
+  function addFunctionInput() {
+    const container = $("functionInputs");
+    const index = container.querySelectorAll(".function-formula").length + 1;
+    const input = document.createElement("input");
+    input.type = "text";
+    input.id = "functionFormula" + index;
+    input.className = "function-formula";
+    input.placeholder = "e.g. cos(x)";
+    input.spellcheck = false;
+    input.autocomplete = "off";
+    input.setAttribute("aria-label", "Function " + index + " formula");
+    input.addEventListener("input", schedule);
+    container.appendChild(input);
+    input.focus();
+  }
+
   ["formula", "functionFormula", "xmin", "xmax", "ymin", "ymax", "xAxisSpacing", "yAxisSpacing", "px", "py"].forEach((id) => {
     $(id).addEventListener("input", schedule);
   });
@@ -899,6 +942,7 @@
   $("themeToggle").addEventListener("click", () => {
     setTheme(currentTheme() === "light" ? "dark" : "light", true);
   });
+  $("addFunctionBtn").addEventListener("click", addFunctionInput);
   $("drawBtn").addEventListener("click", render);
   $("exportBtn").addEventListener("click", exportPNG);
   window.addEventListener("resize", schedule);
