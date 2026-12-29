@@ -1,12 +1,27 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="UTF-8">
+<script>
+  // Apply a saved theme before the page paints to avoid a flash of the wrong theme.
+  (function () {
+    try {
+      var savedTheme = localStorage.getItem("euler-method-theme");
+      if (savedTheme === "light" || savedTheme === "dark") {
+        document.documentElement.setAttribute("data-theme", savedTheme);
+      }
+    } catch (e) {
+      // Storage can be unavailable for local files or in privacy modes.
+    }
+  })();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Euler's Method — Numerical Solver</title>
 <style>
   :root {
+    color-scheme: dark;
     --bg: #0f1420;
+    --bg-glow: #1c2a4a;
     --panel: #1a2233;
     --panel-2: #212c44;
     --text: #e8ecf5;
@@ -15,12 +30,59 @@
     --accent-2: #36d399;
     --danger: #ff6b6b;
     --border: #2c3a5c;
+    --hint: #6b7a9c;
+    --graph-bg: #101828;
+    --grid: rgba(255,255,255,0.07);
+    --tick-label: #8fa0c4;
+    --axis-label: #aab8d8;
+    --frame: rgba(255,255,255,0.25);
+    --axis: #ffffff;
+    --start-outline: #0f1420;
+    --shadow: rgba(0,0,0,.35);
+    --row-alt: rgba(255,255,255,.025);
+    --secondary-hover: rgba(79,140,255,.12);
+    --euler-color: #4f8cff;
+    --point-color: #36d399;
+    --ie-color: #22d3ee;
+    --t2-color: #facc15;
+    --rk4-color: #e879f9;
+    --start-color: #ffb454;
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #f1f5f9;
+    --bg-glow: #e2e8f0;
+    --panel: #ffffff;
+    --panel-2: #f1f5f9;
+    --text: #0f172a;
+    --muted: #475569;
+    --accent: #0369a1;
+    --accent-2: #15803d;
+    --danger: #b91c1c;
+    --border: #cbd5e1;
+    --hint: #64748b;
+    --graph-bg: #ffffff;
+    --grid: rgba(100,116,139,0.25);
+    --tick-label: #334155;
+    --axis-label: #334155;
+    --frame: rgba(15,23,42,0.25);
+    --axis: #000000;
+    --start-outline: #ffffff;
+    --shadow: rgba(15,23,42,.12);
+    --row-alt: rgba(15,23,42,.035);
+    --secondary-hover: rgba(3,105,161,.08);
+    --euler-color: #0369a1;
+    --point-color: #047857;
+    --ie-color: #0e7490;
+    --t2-color: #a16207;
+    --rk4-color: #be185d;
+    --start-color: #c2410c;
   }
   * { box-sizing: border-box; }
   body {
     margin: 0;
     font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
-    background: radial-gradient(1200px 600px at 20% -10%, #1c2a4a 0%, var(--bg) 55%);
+    background: radial-gradient(1200px 600px at 20% -10%, var(--bg-glow) 0%, var(--bg) 55%);
     color: var(--text);
     min-height: 100vh;
     display: flex;
@@ -40,6 +102,33 @@
     margin: 0 0 24px;
     font-size: 0.95rem;
   }
+  .page-header {
+    width: 100%;
+    max-width: 1150px;
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 24px;
+  }
+  .page-header > div { min-width: 0; }
+  .page-header .subtitle { margin: 0; }
+  .page-header .theme-toggle {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 12px;
+    font-size: 0.85rem;
+    white-space: nowrap;
+  }
+  .theme-toggle:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+  @media (max-width: 560px) {
+    .page-header { align-items: flex-start; flex-direction: column; }
+  }
   .layout {
     display: grid;
     grid-template-columns: 340px 1fr;
@@ -55,7 +144,7 @@
     border: 1px solid var(--border);
     border-radius: 14px;
     padding: 18px 20px;
-    box-shadow: 0 10px 30px rgba(0,0,0,.35);
+    box-shadow: 0 10px 30px var(--shadow);
   }
   .card h2 {
     font-size: 0.8rem;
@@ -72,7 +161,7 @@
     margin-bottom: 6px;
   }
   .field label b { color: var(--text); font-weight: 600; }
-  .field .hint { font-size: .75rem; color: #6b7a9c; margin-top: 4px; }
+  .field .hint { font-size: .75rem; color: var(--hint); margin-top: 4px; }
   input[type="text"], input[type="number"] {
     width: 100%;
     padding: 10px 12px;
@@ -134,10 +223,10 @@
     cursor: pointer;
     user-select: none;
   }
-  .chk input { accent-color: #e879f9; width: 16px; height: 16px; cursor: pointer; }
-  .chk input#eulerToggle { accent-color: var(--accent); }
-  .chk input#ieToggle { accent-color: #22d3ee; }
-  .chk input#t2Toggle { accent-color: #facc15; }
+  .chk input { accent-color: var(--rk4-color); width: 16px; height: 16px; cursor: pointer; }
+  .chk input#eulerToggle { accent-color: var(--euler-color); }
+  .chk input#ieToggle { accent-color: var(--ie-color); }
+  .chk input#t2Toggle { accent-color: var(--t2-color); }
   .toggles {
     display: flex;
     flex-direction: column;
@@ -153,18 +242,18 @@
     font-size: .9rem;
     transition: background .15s, border-color .15s;
   }
-  .btn-ghost:hover { background: rgba(79,140,255,.12); border-color: var(--accent); }
+  .btn-ghost:hover { background: var(--secondary-hover); border-color: var(--accent); }
   .btns { display: flex; flex-direction: column; gap: 8px; }
   .export-hint {
     font-size: .75rem;
-    color: #6b7a9c;
+    color: var(--hint);
     margin-top: 8px;
   }
   .graph-wrap {
     position: relative;
     width: 100%;
     aspect-ratio: 16 / 10;
-    background: #101828;
+    background: var(--graph-bg);
     border: 1px solid var(--border);
     border-radius: 10px;
     overflow: hidden;
@@ -191,7 +280,7 @@
     color: var(--muted);
     font-weight: 600;
   }
-  tr:nth-child(even) td { background: rgba(255,255,255,.025); }
+  tr:nth-child(even) td { background: var(--row-alt); }
   td:first-child, th:first-child { text-align: left; color: var(--muted); }
   .legend {
     display: flex;
@@ -212,8 +301,16 @@
 </head>
 <body>
 
-<h1>Euler's <span>Method</span></h1>
-<p class="subtitle">Numerically solve an ODE of the form dy/dx = f(x, y), starting from (x₀, y₀)</p>
+<header class="page-header">
+  <div>
+    <h1>Euler's <span>Method</span></h1>
+    <p class="subtitle">Numerically solve an ODE of the form dy/dx = f(x, y), starting from (x₀, y₀)</p>
+  </div>
+  <button type="button" id="themeToggle" class="btn-ghost theme-toggle" aria-label="Switch to light theme" title="Switch to light theme">
+    <span id="themeIcon" aria-hidden="true">☀</span>
+    <span id="themeLabel">Light theme</span>
+  </button>
+</header>
 
 <div class="layout">
   <div class="card">
@@ -427,6 +524,10 @@ function rk4(fn, x0, y0, h, n) {
 let state = null; // { fn, x0, y0, h, n, rows }
 
 /* ---------- Plotting (canvas) ---------- */
+function cssColor(name) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+}
+
 function niceTicks(min, max, count = 6) {
   if (!isFinite(min) || !isFinite(max) || min === max) { min -= 1; max += 1; }
   const span = max - min;
@@ -460,7 +561,8 @@ function drawPlot(rows, opts) {
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, W, H);
 
-  const padL = 62, padR = 20, padT = 20, padB = 42;
+  // Extra room keeps the 24 px tick labels and axis titles inside the canvas.
+  const padL = 50, padR = 20, padT = 20, padB = 42;
   const pw = W - padL - padR, ph = H - padT - padB;
 
   // Scale from every curve that is currently visible (the Euler data is always
@@ -486,39 +588,41 @@ function drawPlot(rows, opts) {
   const sy = v => padT + (1 - (v - ymin) / (ymax - ymin)) * ph;
 
   // Grid + ticks
-  ctx.font = "12px 'Segoe UI', sans-serif";
-  ctx.fillStyle = "#8fa0c4";
-  ctx.strokeStyle = "rgba(255,255,255,0.07)";
+  ctx.font = "24px 'Segoe UI', sans-serif";
+  ctx.fillStyle = cssColor("--tick-label");
+  ctx.strokeStyle = cssColor("--grid");
   ctx.lineWidth = 1;
+  ctx.textBaseline = "middle";
   for (const t of niceTicks(xmin, xmax, 8)) {
     const px = sx(t);
     if (px < padL - 1 || px > W - padR + 1) continue;
     ctx.beginPath(); ctx.moveTo(px, padT); ctx.lineTo(px, H - padB); ctx.stroke();
     ctx.textAlign = "center";
-    ctx.fillText(fmt(t), px, H - padB + 18);
+    ctx.fillText(fmt(t), px, H - padB + 24);
   }
   for (const t of niceTicks(ymin, ymax, 6)) {
     const py = sy(t);
     if (py < padT - 1 || py > H - padB + 1) continue;
     ctx.beginPath(); ctx.moveTo(padL, py); ctx.lineTo(W - padR, py); ctx.stroke();
     ctx.textAlign = "right";
-    ctx.fillText(fmt(t), padL - 8, py + 4);
+    ctx.fillText(fmt(t), padL - 8, py);
   }
 
   // Axes frame
-  ctx.strokeStyle = "rgba(255,255,255,0.25)";
+  ctx.strokeStyle = cssColor("--frame");
   ctx.strokeRect(padL, padT, pw, ph);
 
   // Axis labels
-  ctx.fillStyle = "#aab8d8";
-  ctx.font = "600 13px 'Segoe UI', sans-serif";
-  ctx.textAlign = "center";
-  ctx.fillText("x", padL + pw / 2, H - 8);
-  ctx.save();
-  ctx.translate(16, padT + ph / 2);
-  ctx.rotate(-Math.PI / 2);
-  ctx.fillText("y", 0, 0);
-  ctx.restore();
+  //ctx.fillStyle = cssColor("--axis-label");
+  //ctx.font = "600 13px 'Segoe UI', sans-serif";
+  //ctx.textBaseline = "alphabetic";
+  //ctx.textAlign = "center";
+  //ctx.fillText("x", padL + pw / 2, H - 8);
+  //ctx.save();
+  //ctx.translate(16, padT + ph / 2);
+  //ctx.rotate(-Math.PI / 2);
+  //ctx.fillText("y", 0, 0);
+  //ctx.restore();
 
   // Clip to plot area
   ctx.save();
@@ -531,14 +635,14 @@ function drawPlot(rows, opts) {
     ctx.beginPath();
     ctx.moveTo(sx(rows[0].x), sy(rows[0].y));
     for (let i = 1; i < rows.length; i++) ctx.lineTo(sx(rows[i].x), sy(rows[i].y));
-    ctx.strokeStyle = "#4f8cff";
+    ctx.strokeStyle = cssColor("--euler-color");
     ctx.lineWidth = 2.5;
     ctx.lineJoin = "round";
     ctx.stroke();
 
     // Points (show individually if few, else every k-th)
     const k = Math.max(1, Math.ceil(rows.length / 200));
-    ctx.fillStyle = "#36d399";
+    ctx.fillStyle = cssColor("--point-color");
     for (let i = 0; i < rows.length; i += k) {
       const r = rows[i];
       ctx.beginPath();
@@ -552,13 +656,13 @@ function drawPlot(rows, opts) {
     ctx.beginPath();
     ctx.moveTo(sx(ieRows[0].x), sy(ieRows[0].y));
     for (let i = 1; i < ieRows.length; i++) ctx.lineTo(sx(ieRows[i].x), sy(ieRows[i].y));
-    ctx.strokeStyle = "#22d3ee";
+    ctx.strokeStyle = cssColor("--ie-color");
     ctx.lineWidth = 2;
     ctx.setLineDash([2, 4]);
     ctx.stroke();
     ctx.setLineDash([]);
     const kie = Math.max(1, Math.ceil(ieRows.length / 200));
-    ctx.fillStyle = "#22d3ee";
+    ctx.fillStyle = cssColor("--ie-color");
     for (let i = 0; i < ieRows.length; i += kie) {
       const r = ieRows[i];
       ctx.beginPath();
@@ -572,13 +676,13 @@ function drawPlot(rows, opts) {
     ctx.beginPath();
     ctx.moveTo(sx(t2Rows[0].x), sy(t2Rows[0].y));
     for (let i = 1; i < t2Rows.length; i++) ctx.lineTo(sx(t2Rows[i].x), sy(t2Rows[i].y));
-    ctx.strokeStyle = "#facc15";
+    ctx.strokeStyle = cssColor("--t2-color");
     ctx.lineWidth = 2;
     ctx.setLineDash([10, 4]);
     ctx.stroke();
     ctx.setLineDash([]);
     const kt2 = Math.max(1, Math.ceil(t2Rows.length / 200));
-    ctx.fillStyle = "#facc15";
+    ctx.fillStyle = cssColor("--t2-color");
     for (let i = 0; i < t2Rows.length; i += kt2) {
       const r = t2Rows[i];
       ctx.beginPath();
@@ -592,13 +696,13 @@ function drawPlot(rows, opts) {
     ctx.beginPath();
     ctx.moveTo(sx(rkRows[0].x), sy(rkRows[0].y));
     for (let i = 1; i < rkRows.length; i++) ctx.lineTo(sx(rkRows[i].x), sy(rkRows[i].y));
-    ctx.strokeStyle = "#e879f9";
+    ctx.strokeStyle = cssColor("--rk4-color");
     ctx.lineWidth = 2;
     ctx.setLineDash([7, 5]);
     ctx.stroke();
     ctx.setLineDash([]);
     const krk = Math.max(1, Math.ceil(rkRows.length / 200));
-    ctx.fillStyle = "#e879f9";
+    ctx.fillStyle = cssColor("--rk4-color");
     for (let i = 0; i < rkRows.length; i += krk) {
       ctx.beginPath();
       ctx.arc(sx(rkRows[i].x), sy(rkRows[i].y), 3, 0, Math.PI * 2);
@@ -606,13 +710,30 @@ function drawPlot(rows, opts) {
     }
   }
 
+  // Draw axes above the solution curves so they remain visible when a curve
+  // overlaps an axis. The start marker is drawn afterward and stays on top.
+  ctx.strokeStyle = cssColor("--axis");
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  if (ymin <= 0 && ymax >= 0) {
+    const py = sy(0); // x-axis: y = 0
+    ctx.moveTo(padL, py);
+    ctx.lineTo(W - padR, py);
+  }
+  if (xmin <= 0 && xmax >= 0) {
+    const px = sx(0); // y-axis: x = 0
+    ctx.moveTo(px, padT);
+    ctx.lineTo(px, H - padB);
+  }
+  ctx.stroke();
+
   // Start marker
   const r0 = rows[0];
   ctx.beginPath();
   ctx.arc(sx(r0.x), sy(r0.y), 5.5, 0, Math.PI * 2);
-  ctx.fillStyle = "#ffb454";
+  ctx.fillStyle = cssColor("--start-color");
   ctx.fill();
-  ctx.strokeStyle = "#0f1420";
+  ctx.strokeStyle = cssColor("--start-outline");
   ctx.lineWidth = 2;
   ctx.stroke();
 
@@ -620,20 +741,20 @@ function drawPlot(rows, opts) {
 
   // Legend
   const eulerSpan = showEuler
-    ? `<span><span class="swatch" style="background:#4f8cff"></span>Euler approx.</span>
-       <span><span class="swatch" style="background:#36d399"></span>Computed points</span>` : "";
+    ? `<span><span class="swatch" style="background:var(--euler-color)"></span>Euler approx.</span>
+       <span><span class="swatch" style="background:var(--point-color)"></span>Computed points</span>` : "";
   const ieSpan = ieRows && ieRows.length > 1
-    ? `<span><span class="swatch" style="background:#22d3ee"></span>Improved Euler (Heun)</span>` : "";
+    ? `<span><span class="swatch" style="background:var(--ie-color)"></span>Improved Euler (Heun)</span>` : "";
   const t2Span = t2Rows && t2Rows.length > 1
-    ? `<span><span class="swatch" style="background:#facc15"></span>Taylor (deg 2)</span>` : "";
+    ? `<span><span class="swatch" style="background:var(--t2-color)"></span>Taylor (deg 2)</span>` : "";
   const rkSpan = rkRows && rkRows.length > 1
-    ? `<span><span class="swatch" style="background:#e879f9"></span>RK4 (4th-order)</span>` : "";
+    ? `<span><span class="swatch" style="background:var(--rk4-color)"></span>RK4 (4th-order)</span>` : "";
   document.getElementById("legend").innerHTML = `
     ${eulerSpan}
     ${ieSpan}
     ${t2Span}
     ${rkSpan}
-    <span><span class="swatch" style="background:#ffb454"></span>Start (x₀, y₀) = (${fmt(r0.x)}, ${fmt(r0.y)})</span>
+    <span><span class="swatch" style="background:var(--start-color)"></span>Start (x₀, y₀) = (${fmt(r0.x)}, ${fmt(r0.y)})</span>
   `;
 }
 
@@ -711,7 +832,9 @@ function downloadCsv(rows, name) {
 }
 
 /* ---------- PNG export ---------- */
-const GRAPH_BG = "#101828"; // matches .graph-wrap, used to flatten the image
+function graphBackground() {
+  return cssColor("--graph-bg");
+}
 
 function setStatus(msg, cls) {
   const status = document.getElementById("status");
@@ -755,7 +878,7 @@ function exportPng() {
   flat.width = canvas.width;
   flat.height = canvas.height;
   const fctx = flat.getContext("2d");
-  fctx.fillStyle = GRAPH_BG;
+  fctx.fillStyle = graphBackground();
   fctx.fillRect(0, 0, flat.width, flat.height);
   fctx.drawImage(canvas, 0, 0);
 
@@ -789,6 +912,37 @@ function exportPng() {
   }
 }
 
+/* ---------- Theme ---------- */
+function currentTheme() {
+  return document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+}
+
+function updateThemeToggle() {
+  const isLight = currentTheme() === "light";
+  const nextTheme = isLight ? "dark" : "light";
+  const toggle = document.getElementById("themeToggle");
+  toggle.setAttribute("aria-label", "Switch to " + nextTheme + " theme");
+  toggle.title = "Switch to " + nextTheme + " theme";
+  document.getElementById("themeLabel").textContent = nextTheme === "light" ? "Light theme" : "Dark theme";
+  document.getElementById("themeIcon").textContent = isLight ? "☾" : "☀";
+}
+
+function setTheme(theme, persist) {
+  document.documentElement.setAttribute("data-theme", theme);
+  if (persist) {
+    try {
+      localStorage.setItem("euler-method-theme", theme);
+    } catch (e) {
+      // The toggle still works when storage is unavailable.
+    }
+  }
+  updateThemeToggle();
+  renderPlot();
+}
+
+document.getElementById("themeToggle").addEventListener("click", () => {
+  setTheme(currentTheme() === "light" ? "dark" : "light", true);
+});
 document.getElementById("runBtn").addEventListener("click", run);
 document.querySelectorAll("input").forEach(el =>
   el.addEventListener("keydown", e => { if (e.key === "Enter") run(); })
@@ -811,6 +965,7 @@ window.addEventListener("resize", () => {
   const tbody = document.querySelector("#dataTable tbody");
   if (tbody.rows.length) run();
 });
+updateThemeToggle();
 run(); // initial example: y' = x - y, (0, 1), h = 0.1, n = 50
 </script>
 </body>

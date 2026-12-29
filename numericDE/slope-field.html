@@ -1,11 +1,25 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Slope Field Plotter</title>
+<script>
+  // Apply a saved theme before the page paints to avoid a flash of the wrong theme.
+  (function () {
+    try {
+      var savedTheme = localStorage.getItem("slope-field-theme");
+      if (savedTheme === "light" || savedTheme === "dark") {
+        document.documentElement.setAttribute("data-theme", savedTheme);
+      }
+    } catch (e) {
+      // Storage can be unavailable for local files or in privacy modes.
+    }
+  })();
+</script>
 <style>
   :root {
+    color-scheme: dark;
     --bg: #0f172a;
     --panel: #1e293b;
     --panel-border: #334155;
@@ -15,6 +29,60 @@
     --accent-2: #f472b6;
     --error: #f87171;
     --ok: #4ade80;
+    --input-bg: #0b1220;
+    --canvas-bg: #0b1220;
+    --placeholder: #64748b;
+    --code-bg: #0b1220;
+    --code-text: #a5f3fc;
+    --button-text: #082032;
+    --secondary-hover: rgba(56, 189, 248, 0.12);
+    --axis: #ffffff;
+    --grid: rgba(148, 163, 184, 0.32);
+    --axis-label: #cbd5e1;
+    --axis-label-bg: rgba(11, 18, 32, 0.82);
+    --vector: rgba(125, 211, 252, 0.9);
+    --function-color: #fbbf24;
+    --function-color-2: #c084fc;
+    --function-color-3: #34d399;
+    --function-color-4: #fb7185;
+    --function-color-5: #22d3ee;
+    --function-color-6: #a3e635;
+    --point: #f472b6;
+    --point-label-bg: rgba(15, 23, 42, 0.85);
+    --point-label-text: #f9a8d4;
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --bg: #f1f5f9;
+    --panel: #ffffff;
+    --panel-border: #cbd5e1;
+    --text: #0f172a;
+    --muted: #475569;
+    --accent: #0369a1;
+    --accent-2: #be185d;
+    --error: #b91c1c;
+    --ok: #15803d;
+    --input-bg: #ffffff;
+    --canvas-bg: #ffffff;
+    --placeholder: #64748b;
+    --code-bg: #f1f5f9;
+    --code-text: #0e7490;
+    --button-text: #ffffff;
+    --secondary-hover: rgba(3, 105, 161, 0.08);
+    --axis: #000000;
+    --grid: rgba(100, 116, 139, 0.32);
+    --axis-label: #334155;
+    --axis-label-bg: rgba(255, 255, 255, 0.82);
+    --vector: #075985;
+    --function-color: #c2410c;
+    --function-color-2: #7e22ce;
+    --function-color-3: #047857;
+    --function-color-4: #be123c;
+    --function-color-5: #0e7490;
+    --function-color-6: #a16207;
+    --point: #be185d;
+    --point-label-bg: rgba(255, 255, 255, 0.92);
+    --point-label-text: #9d174d;
   }
   * { box-sizing: border-box; }
   body {
@@ -26,6 +94,27 @@
   }
   header {
     padding: 18px 24px 6px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  header > div { min-width: 0; }
+  .theme-toggle {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 12px;
+    font-size: 0.85rem;
+    white-space: nowrap;
+  }
+  .theme-toggle:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+  @media (max-width: 560px) {
+    header { align-items: flex-start; flex-direction: column; }
   }
   header h1 {
     margin: 0 0 4px;
@@ -69,7 +158,7 @@
   }
   input[type="text"], input[type="number"] {
     width: 100%;
-    background: #0b1220;
+    background: var(--input-bg);
     border: 1px solid var(--panel-border);
     border-radius: 8px;
     color: var(--text);
@@ -79,7 +168,7 @@
     transition: border-color 0.15s;
   }
   input:focus { border-color: var(--accent); }
-  input::placeholder { color: #475569; }
+  input::placeholder { color: var(--placeholder); }
   .bounds-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -111,7 +200,7 @@
   }
   button {
     background: var(--accent);
-    color: #082032;
+    color: var(--button-text);
     font-weight: 700;
     font-size: 0.95rem;
     border: none;
@@ -122,6 +211,9 @@
   }
   button:hover { filter: brightness(1.1); }
   button:disabled { opacity: 0.55; cursor: default; filter: none; }
+  #functionInputs .function-formula { display: block; }
+  #functionInputs .function-formula + .function-formula { margin-top: 8px; }
+  .add-function-btn { width: 100%; margin-top: 8px; }
   .button-row {
     display: flex;
     gap: 8px;
@@ -133,7 +225,7 @@
     color: var(--accent);
     border: 1px solid var(--accent);
   }
-  button.secondary:hover { background: rgba(56,189,248,0.12); filter: none; }
+  button.secondary:hover { background: var(--secondary-hover); filter: none; }
   .status {
     font-size: 0.85rem;
     min-height: 1.2em;
@@ -142,7 +234,7 @@
   .status.ok { color: var(--ok); }
   .status.err { color: var(--error); }
   .point-result {
-    background: #0b1220;
+    background: var(--input-bg);
     border: 1px solid var(--panel-border);
     border-radius: 8px;
     padding: 10px 12px;
@@ -164,7 +256,7 @@
     display: block;
     width: 100%;
     border-radius: 10px;
-    background: #0b1220;
+    background: var(--canvas-bg);
     border: 1px solid var(--panel-border);
   }
   .hint {
@@ -174,18 +266,24 @@
     line-height: 1.5;
   }
   code {
-    background: #0b1220;
+    background: var(--code-bg);
     padding: 1px 5px;
     border-radius: 4px;
     font-size: 0.85em;
-    color: #a5f3fc;
+    color: var(--code-text);
   }
 </style>
 </head>
 <body>
 <header>
-  <h1>Slope Field Plotter</h1>
-  <p>Direction field for dy/dx = f(x, y) — all vectors are drawn with the same length.</p>
+  <div>
+    <h1>Slope Field Plotter</h1>
+    <p>Direction field for dy/dx = f(x, y) — all vectors are drawn with the same length.</p>
+  </div>
+  <button type="button" id="themeToggle" class="theme-toggle secondary" aria-label="Switch to light theme" title="Switch to light theme">
+    <span id="themeIcon" aria-hidden="true">☀</span>
+    <span id="themeLabel">Light theme</span>
+  </button>
 </header>
 
 <div class="layout">
@@ -223,10 +321,25 @@
     </div>
 
     <div class="field">
+      <label>Axis label spacing</label>
+      <div class="bounds-grid">
+        <div class="cell">
+          <label for="xAxisSpacing">x-axis</label>
+          <input type="number" id="xAxisSpacing" step="any" placeholder="Auto">
+        </div>
+        <div class="cell">
+          <label for="yAxisSpacing">y-axis</label>
+          <input type="number" id="yAxisSpacing" step="any" placeholder="Auto">
+        </div>
+      </div>
+      <div class="hint">Enter a positive spacing, or leave blank for automatic spacing based on the viewing window. Grid lines use these labels.</div>
+    </div>
+
+    <div class="field">
       <label>Point to examine <span style="font-weight:400;text-transform:none">(optional)</span></label>
       <div class="point-row">
-        <input type="number" id="px" value="1" step="any" placeholder="x₀">
-        <input type="number" id="py" value="2" step="any" placeholder="y₀">
+        <input type="number" id="px" value="" step="any" placeholder="x₀">
+        <input type="number" id="py" value="" step="any" placeholder="y₀">
       </div>
       <div class="hint">Leave blank to skip the point. The slope at the point is shown here and marked on the plot.</div>
       <div style="height:8px"></div>
@@ -239,6 +352,15 @@
         <input type="range" id="density" min="5" max="60" value="24">
         <span class="val" id="densityVal">24</span>
       </div>
+    </div>
+
+    <div class="field">
+      <label for="functionFormula">Graph f(x) <span style="font-weight:400;text-transform:none">(optional)</span></label>
+      <div id="functionInputs">
+        <input type="text" id="functionFormula" class="function-formula" placeholder="e.g. sin(x)" spellcheck="false" autocomplete="off">
+      </div>
+      <div class="hint">Enter expressions in x. Blank fields are ignored; use Add function for more curves.</div>
+      <button type="button" id="addFunctionBtn" class="secondary add-function-btn" title="Add another f(x) formula input">+ Add function</button>
     </div>
 
     <div class="button-row">
@@ -261,6 +383,10 @@
   const $ = (id) => document.getElementById(id);
   const canvas = $("canvas");
   const ctx = canvas.getContext("2d");
+
+  function cssColor(name) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
 
   // ---------- Formula compilation ----------
   const FN_MAP = {
@@ -319,6 +445,60 @@
     };
   }
 
+  // ---------- Axis ticks ----------
+  function automaticAxisStep(range) {
+    // Choose a readable 1/2/5 × 10^n interval, targeting about ten ticks.
+    const rough = range / 10;
+    if (rough === 0) return range;
+    const power = Math.pow(10, Math.floor(Math.log10(rough)));
+    const fraction = rough / power;
+    let niceFraction;
+    if (fraction <= 1) niceFraction = 1;
+    else if (fraction <= 2) niceFraction = 2;
+    else if (fraction <= 5) niceFraction = 5;
+    else niceFraction = 10;
+    const step = niceFraction * power;
+    return Number.isFinite(step) && step > 0 ? step : range;
+  }
+
+  function readAxisStep(id, range, axisName) {
+    const raw = $(id).value.trim();
+    if (raw === "") return automaticAxisStep(range);
+    const step = Number(raw);
+    if (!Number.isFinite(step) || step <= 0) {
+      throw new Error(axisName + " label spacing must be a positive number.");
+    }
+    return step;
+  }
+
+  function getAxisTicks(min, max, step, axisName) {
+    // Use integer tick indices to avoid accumulating floating-point error.
+    const first = Math.ceil(min / step - 1e-10);
+    const last = Math.floor(max / step + 1e-10);
+    const count = last - first + 1;
+    if (!Number.isFinite(first) || !Number.isFinite(last) || !Number.isFinite(count)) {
+      throw new Error(axisName + " label spacing is too small for this viewing window.");
+    }
+    if (count <= 0) return [];
+    if (count > 200) {
+      throw new Error(axisName + " label spacing creates too many labels (maximum 200).");
+    }
+    if (Math.abs(first) > Number.MAX_SAFE_INTEGER || Math.abs(last) > Number.MAX_SAFE_INTEGER) {
+      throw new Error(axisName + " label spacing is too small for this viewing window.");
+    }
+    const ticks = [];
+    for (let i = first; i <= last; i++) {
+      const value = i * step;
+      ticks.push(value === 0 ? 0 : value);
+    }
+    return ticks;
+  }
+
+  function formatTick(value) {
+    if (value === 0) return "0";
+    return String(Number(value.toPrecision(12)));
+  }
+
   // ---------- Drawing ----------
   function drawArrow(cx, cy, angle, len, color, width, arrowhead) {
     const dx = Math.cos(angle) * len, dy = Math.sin(angle) * len;
@@ -343,21 +523,135 @@
     }
   }
 
-  function drawAxes(m, w, h) {
+  function functionColor(index) {
+    const paletteIndex = index % 6;
+    const suffix = paletteIndex === 0 ? "" : "-" + (paletteIndex + 1);
+    return cssColor("--function-color" + suffix) || cssColor("--function-color");
+  }
+
+  function drawFunctionGraph(m, w, h, fn, color) {
+    if (!fn) return;
+    const samples = Math.max(200, Math.floor(w * 2));
     ctx.save();
-    ctx.strokeStyle = "rgba(148,163,184,0.35)";
-    ctx.fillStyle = "rgba(148,163,184,0.85)";
-    ctx.lineWidth = 1;
-    ctx.font = "11px 'Segoe UI', sans-serif";
-    // x = 0
-    if (0 >= m.xmin && 0 <= m.xmax) {
-      const [px] = m.toPx(0, 0);
-      ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, h); ctx.stroke();
+    ctx.strokeStyle = color || cssColor("--function-color");
+    ctx.lineWidth = 4;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.beginPath();
+    let previousPy = null;
+    for (let i = 0; i <= samples; i++) {
+      const px = (i / samples) * w;
+      const x = m.xmin + (i / samples) * (m.xmax - m.xmin);
+      let y;
+      try {
+        y = fn(x, 0);
+      } catch (e) {
+        previousPy = null;
+        continue;
+      }
+      if (typeof y !== "number" || !Number.isFinite(y)) {
+        previousPy = null;
+        continue;
+      }
+      const [, py] = m.toPx(x, y);
+      // Break the path at discontinuities and outside the viewing window.
+      if (!Number.isFinite(py) || py < -2 || py > h + 2) {
+        previousPy = null;
+        continue;
+      }
+      if (previousPy === null || Math.abs(py - previousPy) > h * 1.5) {
+        ctx.moveTo(px, py);
+      } else {
+        ctx.lineTo(px, py);
+      }
+      previousPy = py;
     }
-    // y = 0
-    if (0 >= m.ymin && 0 <= m.ymax) {
-      const [, py] = m.toPx(0, 0);
-      ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(w, py); ctx.stroke();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawGrid(m, w, h, xTicks, yTicks) {
+    ctx.save();
+    ctx.strokeStyle = cssColor("--grid");
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (const value of xTicks) {
+      const [px] = m.toPx(value, 0);
+      ctx.moveTo(px, 0);
+      ctx.lineTo(px, h);
+    }
+    for (const value of yTicks) {
+      const [, py] = m.toPx(0, value);
+      ctx.moveTo(0, py);
+      ctx.lineTo(w, py);
+    }
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawAxisLabel(text, x, y, align, w) {
+    ctx.font = "24px 'Segoe UI', sans-serif";
+    ctx.textAlign = align;
+    ctx.textBaseline = "middle";
+    const width = ctx.measureText(text).width;
+    let left = align === "center" ? x - width / 2 : align === "right" ? x - width : x;
+    const maxLeft = Math.max(2, w - width - 2);
+    left = Math.max(2, Math.min(maxLeft, left));
+    if (align === "center") x = left + width / 2;
+    else if (align === "right") x = left + width;
+    else x = left;
+    // A subtle backing keeps labels readable over grid lines and vectors.
+    ctx.fillStyle = cssColor("--axis-label-bg");
+    ctx.fillRect(left - 2, y - 10, width + 4, 20);
+    ctx.fillStyle = cssColor("--axis-label");
+    ctx.fillText(text, x, y);
+  }
+
+  function drawAxes(m, w, h, xTicks, yTicks) {
+    const [zeroX, zeroY] = m.toPx(0, 0);
+    // If zero is outside the window, keep the axes at the nearest edge.
+    const xAxisPy = Math.max(0, Math.min(h, zeroY));
+    const yAxisPx = Math.max(0, Math.min(w, zeroX));
+    const tickSize = 5;
+    ctx.save();
+    ctx.strokeStyle = cssColor("--axis");
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, xAxisPy);
+    ctx.lineTo(w, xAxisPy);
+    ctx.moveTo(yAxisPx, 0);
+    ctx.lineTo(yAxisPx, h);
+    ctx.stroke();
+
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    for (const value of xTicks) {
+      const [px] = m.toPx(value, 0);
+      ctx.moveTo(px, xAxisPy - tickSize / 2);
+      ctx.lineTo(px, xAxisPy + tickSize / 2);
+    }
+    for (const value of yTicks) {
+      const [, py] = m.toPx(0, value);
+      ctx.moveTo(yAxisPx - tickSize / 2, py);
+      ctx.lineTo(yAxisPx + tickSize / 2, py);
+    }
+    ctx.stroke();
+
+    ctx.font = "14px 'Segoe UI', sans-serif";
+    for (const value of xTicks) {
+      const [px] = m.toPx(value, 0);
+      const labelY = xAxisPy + 18 <= h - 10 ? xAxisPy + 18 : xAxisPy - 18;
+      drawAxisLabel(formatTick(value), px, Math.max(10, Math.min(h - 10, labelY)), "center", w);
+    }
+    for (const value of yTicks) {
+      const [, py] = m.toPx(0, value);
+      const label = formatTick(value);
+      const labelWidth = ctx.measureText(label).width;
+      const canUseLeft = yAxisPx - 11 - labelWidth >= 2;
+      const canUseRight = yAxisPx + 11 + labelWidth <= w - 2;
+      const align = canUseLeft ? "right" : canUseRight ? "left" : (yAxisPx < w / 2 ? "left" : "right");
+      const labelX = align === "right" ? yAxisPx - 11 : yAxisPx + 11;
+      drawAxisLabel(label, labelX, Math.max(10, Math.min(h - 10, py)), align, w);
     }
     ctx.restore();
   }
@@ -383,6 +677,21 @@
       fail("Need x_max > x_min and y_max > y_min.");
       return false;
     }
+    if (!Number.isFinite(xmax - xmin) || !Number.isFinite(ymax - ymin)) {
+      fail("Viewing window is too large.");
+      return false;
+    }
+
+    let xStep, yStep, xTicks, yTicks;
+    try {
+      xStep = readAxisStep("xAxisSpacing", xmax - xmin, "x-axis");
+      yStep = readAxisStep("yAxisSpacing", ymax - ymin, "y-axis");
+      xTicks = getAxisTicks(xmin, xmax, xStep, "x-axis");
+      yTicks = getAxisTicks(ymin, ymax, yStep, "y-axis");
+    } catch (err) {
+      fail(err.message);
+      return false;
+    }
 
     let f;
     try {
@@ -390,6 +699,20 @@
     } catch (err) {
       fail(err.message);
       return false;
+    }
+
+    const functionGraphs = [];
+    const functionInputs = Array.from(document.querySelectorAll(".function-formula"));
+    for (let i = 0; i < functionInputs.length; i++) {
+      const source = functionInputs[i].value.trim();
+      if (source === "") continue;
+      try {
+        const fn = compileFormula(source);
+        functionGraphs.push({ fn, color: functionColor(functionGraphs.length) });
+      } catch (err) {
+        fail("Function graph " + (i + 1) + ": " + err.message);
+        return false;
+      }
     }
 
     // Canvas sizing (device-pixel aware)
@@ -407,9 +730,9 @@
 
     // Background
     ctx.clearRect(0, 0, w, h);
-    ctx.fillStyle = "#0b1220";
+    ctx.fillStyle = cssColor("--canvas-bg");
     ctx.fillRect(0, 0, w, h);
-    drawAxes(m, w, h);
+    drawGrid(m, w, h, xTicks, yTicks);
 
     // Grid of vectors
     const cols = parseInt($("density").value, 10);
@@ -417,7 +740,7 @@
     const cellW = w / cols, cellH = h / rows;
     const L = 0.62 * Math.min(cellW, cellH); // uniform vector length
 
-    const vecColor = "rgba(125,211,252,0.9)";
+    const vecColor = cssColor("--vector");
     for (let i = 0; i < cols; i++) {
       for (let j = 0; j < rows; j++) {
         const x = xmin + (i + 0.5) * (xmax - xmin) / cols;
@@ -426,9 +749,16 @@
         try { val = f(x, y); } catch (e) { continue; }
         if (typeof val !== "number" || !Number.isFinite(val)) continue;
         const [cx, cy] = m.toPx(x, y);
-        drawArrow(cx, cy, m.angleForSlope(val), L, vecColor, 1.4, false);
+        drawArrow(cx, cy, m.angleForSlope(val), L, vecColor, 2, false);
       }
     }
+
+    for (const graph of functionGraphs) {
+      drawFunctionGraph(m, w, h, graph.fn, graph.color);
+    }
+
+    // Draw axes and labels above the vectors for readability.
+    drawAxes(m, w, h, xTicks, yTicks);
 
     // Point examination
     const pxIn = $("px").value.trim();
@@ -442,7 +772,7 @@
           const [cx, cy] = m.toPx(x0, y0);
           const inBounds = x0 >= xmin && x0 <= xmax && y0 >= ymin && y0 <= ymax;
           const big = L * 1.5;
-          drawArrow(cx, cy, m.angleForSlope(v0), big, "#f472b6", 2.4, true);
+          drawArrow(cx, cy, m.angleForSlope(v0), big, cssColor("--point"), 2.4, true);
           // Label
           const label = "(" + formatNum(x0) + ", " + formatNum(y0) + ")  dy/dx = " + formatNum(v0);
           ctx.font = "600 13px 'Segoe UI', sans-serif";
@@ -450,9 +780,9 @@
           let lx = cx + 12, ly = cy - 12;
           if (lx + tw + 8 > w) lx = cx - tw - 20;
           if (ly - 16 < 0) ly = cy + 24;
-          ctx.fillStyle = "rgba(15,23,42,0.85)";
+          ctx.fillStyle = cssColor("--point-label-bg");
           ctx.fillRect(lx - 6, ly - 14, tw + 12, 20);
-          ctx.fillStyle = "#f9a8d4";
+          ctx.fillStyle = cssColor("--point-label-text");
           ctx.fillText(label, lx, ly);
         }
         resultEl.hidden = false;
@@ -553,22 +883,70 @@
     }
   }
 
+  // ---------- Theme ----------
+  function currentTheme() {
+    return document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
+  }
+
+  function updateThemeToggle() {
+    const isLight = currentTheme() === "light";
+    const nextTheme = isLight ? "dark" : "light";
+    $("themeToggle").setAttribute("aria-label", "Switch to " + nextTheme + " theme");
+    $("themeToggle").title = "Switch to " + nextTheme + " theme";
+    $("themeLabel").textContent = nextTheme === "light" ? "Light theme" : "Dark theme";
+    $("themeIcon").textContent = isLight ? "☾" : "☀";
+  }
+
+  function setTheme(theme, persist) {
+    document.documentElement.setAttribute("data-theme", theme);
+    if (persist) {
+      try {
+        localStorage.setItem("slope-field-theme", theme);
+      } catch (e) {
+        // The toggle still works when storage is unavailable.
+      }
+    }
+    updateThemeToggle();
+    render();
+  }
+
   // ---------- Wiring ----------
   let debounce = null;
   function schedule() {
     clearTimeout(debounce);
     debounce = setTimeout(render, 250);
   }
-  ["formula", "xmin", "xmax", "ymin", "ymax", "px", "py"].forEach((id) => {
+  function addFunctionInput() {
+    const container = $("functionInputs");
+    const index = container.querySelectorAll(".function-formula").length + 1;
+    const input = document.createElement("input");
+    input.type = "text";
+    input.id = "functionFormula" + index;
+    input.className = "function-formula";
+    input.placeholder = "e.g. cos(x)";
+    input.spellcheck = false;
+    input.autocomplete = "off";
+    input.setAttribute("aria-label", "Function " + index + " formula");
+    input.addEventListener("input", schedule);
+    container.appendChild(input);
+    input.focus();
+  }
+
+  ["formula", "functionFormula", "xmin", "xmax", "ymin", "ymax", "xAxisSpacing", "yAxisSpacing", "px", "py"].forEach((id) => {
     $(id).addEventListener("input", schedule);
   });
   $("density").addEventListener("input", () => {
     $("densityVal").textContent = $("density").value;
     schedule();
   });
+  $("themeToggle").addEventListener("click", () => {
+    setTheme(currentTheme() === "light" ? "dark" : "light", true);
+  });
+  $("addFunctionBtn").addEventListener("click", addFunctionInput);
   $("drawBtn").addEventListener("click", render);
   $("exportBtn").addEventListener("click", exportPNG);
   window.addEventListener("resize", schedule);
+  updateThemeToggle();
   render();
 })();
 </script>
