@@ -434,9 +434,12 @@ function compileFormula(src) {
     .replace(/\^/g, " ** ")
     .replace(/(^|[(+\-*/])([-+])(\s*)((?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)(\s*)\*\*/g,
       (m, pre, sign, ws, num, ws2) => `${pre}(${sign}${ws}${num})${ws2}**`)
-    .replace(/[A-Za-z_]+/g, (id) =>
-      (id === "x" || id === "y") ? id : ALLOWED[id]
-    );
+    .replace(/[A-Za-z_]+/g, (id) => {
+      if (id === "x" || id === "y") return id;
+      // ALLOWED contains function objects, whose string representation includes
+      // "[native code]". Emit valid Math references instead of that source text.
+      return typeof ALLOWED[id] === "function" ? `Math.${id}` : ALLOWED[id];
+    });
   let fn;
   try {
     // eslint-disable-next-line no-new-func
