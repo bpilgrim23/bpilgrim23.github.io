@@ -47,6 +47,12 @@
     --t2-color: #facc15;
     --rk4-color: #e879f9;
     --start-color: #ffb454;
+    --function-color: #fbbf24;
+    --function-color-2: #c084fc;
+    --function-color-3: #34d399;
+    --function-color-4: #fb7185;
+    --function-color-5: #22d3ee;
+    --function-color-6: #a3e635;
   }
   :root[data-theme="light"] {
     color-scheme: light;
@@ -77,6 +83,12 @@
     --t2-color: #a16207;
     --rk4-color: #be185d;
     --start-color: #c2410c;
+    --function-color: #c2410c;
+    --function-color-2: #7e22ce;
+    --function-color-3: #047857;
+    --function-color-4: #be123c;
+    --function-color-5: #0e7490;
+    --function-color-6: #a16207;
   }
   * { box-sizing: border-box; }
   body {
@@ -244,6 +256,15 @@
   }
   .btn-ghost:hover { background: var(--secondary-hover); border-color: var(--accent); }
   .btns { display: flex; flex-direction: column; gap: 8px; }
+  #functionInputs .function-formula { display: block; }
+  #functionInputs .function-formula + .function-formula { margin-top: 8px; }
+  .add-function-btn { width: 100%; margin-top: 8px; }
+  .ctl-group .hint {
+    font-size: .75rem;
+    color: var(--hint);
+    margin-top: 4px;
+    line-height: 1.4;
+  }
   .export-hint {
     font-size: .75rem;
     color: var(--hint);
@@ -361,6 +382,14 @@
         </span>
       </div>
       <div class="ctl-group">
+        <h3>Graph f(x) (optional)</h3>
+        <div id="functionInputs">
+          <input type="text" id="functionFormula" class="function-formula" placeholder="e.g. sin(x)" spellcheck="false" autocomplete="off" aria-label="Function 1 formula">
+        </div>
+        <div class="hint">Enter expressions in x. Blank fields are ignored; use Add function for more curves.</div>
+        <button type="button" id="addFunctionBtn" class="btn-ghost add-function-btn" title="Add another f(x) formula input">+ Add function</button>
+      </div>
+      <div class="ctl-group">
         <h3>Download</h3>
         <span class="btns">
           <button class="btn-ghost" id="pngBtn" title="Save the graph shown on the page as a PNG image">🖼 Export graph (PNG)</button>
@@ -404,7 +433,7 @@ const ALLOWED = {
   pi: Math.PI, e: Math.E
 };
 
-function compileFormula(src) {
+function compileFormula(src, checkSmokeTest = true) {
   if (typeof src !== "string" || !src.trim()) throw new Error("Formula is empty.");
   // Whitelist token check: allow identifiers that exist in ALLOWED,
   // variables x and y, digits, and a small operator/character set.
@@ -447,11 +476,31 @@ function compileFormula(src) {
   } catch (err) {
     throw new Error("Could not parse formula: " + err.message);
   }
-  // Smoke test
-  const v = fn(1.234, 5.678);
-  if (typeof v !== "number") throw new Error("Formula must evaluate to a number.");
-  if (Number.isNaN(v)) throw new Error("Formula produced NaN for a test point (check division/roots).");
+  // The ODE smoke test catches invalid formulas early. Graph formulas can have
+  // domain restrictions at that point, so callers may skip this check and handle
+  // undefined samples while drawing instead.
+  if (checkSmokeTest) {
+    const v = fn(1.234, 5.678);
+    if (typeof v !== "number") throw new Error("Formula must evaluate to a number.");
+    if (Number.isNaN(v)) throw new Error("Formula produced NaN for a test point (check division/roots).");
+  }
   return fn;
+}
+
+function readFunctionGraphs() {
+  const inputs = Array.from(document.querySelectorAll(".function-formula"));
+  const graphs = [];
+  for (let i = 0; i < inputs.length; i++) {
+    const source = inputs[i].value.trim();
+    if (!source) continue;
+    try {
+      const fn = compileFormula(source, false);
+      graphs.push({ fn, source, index: graphs.length });
+    } catch (err) {
+      throw new Error(`Function graph ${i + 1}: ${err.message}`);
+    }
+  }
+  return graphs;
 }
 
 /* ---------- Euler's method ---------- */
@@ -531,6 +580,12 @@ function cssColor(name) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
+function functionColor(index) {
+  const paletteIndex = index % 6;
+  const suffix = paletteIndex === 0 ? "" : "-" + (paletteIndex + 1);
+  return cssColor("--function-color" + suffix) || cssColor("--function-color");
+}
+
 function niceTicks(min, max, count = 6) {
   if (!isFinite(min) || !isFinite(max) || min === max) { min -= 1; max += 1; }
   const span = max - min;
@@ -552,9 +607,41 @@ function fmt(v) {
   return Number(v.toPrecision(6)).toString();
 }
 
-// opts: { showEuler, ieRows, t2Rows, rkRows } — a series is null when hidden.
+function drawFunctionGraph(ctx, graph, sx, sy, padT, ph) {
+  if (!graph.points.length) return;
+  ctx.save();
+  ctx.strokeStyle = functionColor(graph.index);
+  ctx.lineWidth = 3;
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.beginPath();
+  let previousPy = null;
+  for (const point of graph.points) {
+    if (!Number.isFinite(point.y)) {
+      previousPy = null;
+      continue;
+    }
+    const px = sx(point.x);
+    const py = sy(point.y);
+    // Break the path at discontinuities and outside the viewing window.
+    if (!Number.isFinite(py) || py < padT - 2 || py > padT + ph + 2) {
+      previousPy = null;
+      continue;
+    }
+    if (previousPy === null || Math.abs(py - previousPy) > Math.max(1, ph) * 1.5) {
+      ctx.moveTo(px, py);
+    } else {
+      ctx.lineTo(px, py);
+    }
+    previousPy = py;
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+// opts: { showEuler, ieRows, t2Rows, rkRows, functionGraphs } — a series is null when hidden.
 function drawPlot(rows, opts) {
-  const { showEuler, ieRows, t2Rows, rkRows } = opts;
+  const { showEuler, ieRows, t2Rows, rkRows, functionGraphs = [] } = opts;
   const canvas = document.getElementById("plot");
   const dpr = window.devicePixelRatio || 1;
   const W = canvas.clientWidth, H = canvas.clientHeight;
@@ -568,8 +655,9 @@ function drawPlot(rows, opts) {
   const padL = 50, padR = 20, padT = 20, padB = 42;
   const pw = W - padL - padR, ph = H - padT - padB;
 
-  // Scale from every curve that is currently visible (the Euler data is always
-  // the reference when nothing else is shown, so the axes never disappear).
+  // Scale from the numerical solution curves that are currently visible (the
+  // Euler data is always the reference when nothing else is shown, so the axes
+  // never disappear). Function graphs do not affect this automatic y-window.
   const series = [rows];
   if (ieRows && ieRows.length > 1) series.push(ieRows);
   if (t2Rows && t2Rows.length > 1) series.push(t2Rows);
@@ -584,6 +672,28 @@ function drawPlot(rows, opts) {
     }
   }
   if (xmin === xmax) { xmin -= 1; xmax += 1; }
+
+  // Sample each f(x) over the current x-window for drawing only. The automatic
+  // y-window continues to use the numerical solution values.
+  const sampledFunctions = functionGraphs.map(graph => {
+    const samples = Math.max(200, Math.floor(pw * 2));
+    const points = [];
+    for (let i = 0; i <= samples; i++) {
+      const x = xmin + (xmax - xmin) * i / samples;
+      let y = NaN;
+      try {
+        const value = graph.fn(x, 0);
+        if (typeof value === "number" && Number.isFinite(value)) {
+          y = value;
+        }
+      } catch (e) {
+        // Leave a gap where the formula is undefined.
+      }
+      points.push({ x, y });
+    }
+    return { ...graph, points };
+  });
+
   const yspan = ymax - ymin || 1;
   ymin -= yspan * 0.06; ymax += yspan * 0.06;
 
@@ -713,6 +823,10 @@ function drawPlot(rows, opts) {
     }
   }
 
+  for (const graph of sampledFunctions) {
+    drawFunctionGraph(ctx, graph, sx, sy, padT, ph);
+  }
+
   // Draw axes above the solution curves so they remain visible when a curve
   // overlaps an axis. The start marker is drawn afterward and stays on top.
   ctx.strokeStyle = cssColor("--axis");
@@ -752,11 +866,15 @@ function drawPlot(rows, opts) {
     ? `<span><span class="swatch" style="background:var(--t2-color)"></span>Taylor (deg 2)</span>` : "";
   const rkSpan = rkRows && rkRows.length > 1
     ? `<span><span class="swatch" style="background:var(--rk4-color)"></span>RK4 (4th-order)</span>` : "";
+  const functionSpans = sampledFunctions.map(graph =>
+    `<span><span class="swatch" style="background:${functionColor(graph.index)}"></span>f${graph.index + 1}(x) = ${graph.source}</span>`
+  ).join("");
   document.getElementById("legend").innerHTML = `
     ${eulerSpan}
     ${ieSpan}
     ${t2Span}
     ${rkSpan}
+    ${functionSpans}
     <span><span class="swatch" style="background:var(--start-color)"></span>Start (x₀, y₀) = (${fmt(r0.x)}, ${fmt(r0.y)})</span>
   `;
 }
@@ -811,10 +929,29 @@ function renderPlot() {
   const showIe = document.getElementById("ieToggle").checked;
   const showT2 = document.getElementById("t2Toggle").checked;
   const showRk = document.getElementById("rk4Toggle").checked;
+  const functionGraphs = readFunctionGraphs();
   const ieRows = showIe ? improvedEuler(state.fn, state.x0, state.y0, state.h, state.n) : null;
   const t2Rows = showT2 ? taylor2(state.fn, state.x0, state.y0, state.h, state.n) : null;
   const rkRows = showRk ? rk4(state.fn, state.x0, state.y0, state.h, state.n) : null;
-  drawPlot(state.rows, { showEuler, ieRows, t2Rows, rkRows });
+  drawPlot(state.rows, { showEuler, ieRows, t2Rows, rkRows, functionGraphs });
+}
+
+function renderPlotSafely() {
+  if (!state) return true;
+  const status = document.getElementById("status");
+  try {
+    renderPlot();
+    // Clear a previous function-input error after the input becomes valid.
+    if (status.classList.contains("error") && status.textContent.startsWith("✖ Function graph")) {
+      status.className = "status";
+      status.textContent = "";
+    }
+    return true;
+  } catch (err) {
+    status.textContent = "✖ " + err.message;
+    status.className = "status error";
+    return false;
+  }
 }
 
 function downloadCsv(rows, name) {
@@ -868,7 +1005,7 @@ function downloadPng(url, revoke) {
 function exportPng() {
   if (!state) { setStatus("✖ Run the solver first.", "error"); return; }
   // Redraw first so the exported image matches the graph currently displayed.
-  renderPlot();
+  if (!renderPlotSafely()) return;
   const canvas = document.getElementById("plot");
   if (!canvas.width || !canvas.height) {
     setStatus("✖ Nothing to export yet — run the solver first.", "error");
@@ -940,20 +1077,58 @@ function setTheme(theme, persist) {
     }
   }
   updateThemeToggle();
-  renderPlot();
+  renderPlotSafely();
 }
 
 document.getElementById("themeToggle").addEventListener("click", () => {
   setTheme(currentTheme() === "light" ? "dark" : "light", true);
 });
 document.getElementById("runBtn").addEventListener("click", run);
+
+let functionGraphTimer = null;
+function scheduleFunctionGraphUpdate() {
+  clearTimeout(functionGraphTimer);
+  functionGraphTimer = setTimeout(renderPlotSafely, 250);
+}
+
+function wireFunctionInput(input) {
+  input.addEventListener("input", scheduleFunctionGraphUpdate);
+  input.addEventListener("keydown", e => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      clearTimeout(functionGraphTimer);
+      renderPlotSafely();
+    }
+  });
+}
+
+function addFunctionInput() {
+  const container = document.getElementById("functionInputs");
+  const index = container.querySelectorAll(".function-formula").length + 1;
+  const input = document.createElement("input");
+  input.type = "text";
+  input.id = "functionFormula" + index;
+  input.className = "function-formula";
+  input.placeholder = "e.g. cos(x)";
+  input.spellcheck = false;
+  input.autocomplete = "off";
+  input.setAttribute("aria-label", "Function " + index + " formula");
+  wireFunctionInput(input);
+  container.appendChild(input);
+  input.focus();
+}
+
+document.getElementById("addFunctionBtn").addEventListener("click", addFunctionInput);
+document.querySelectorAll(".function-formula").forEach(wireFunctionInput);
 document.querySelectorAll("input").forEach(el =>
-  el.addEventListener("keydown", e => { if (e.key === "Enter") run(); })
+  el.addEventListener("keydown", e => {
+    if (e.key === "Enter" && !el.classList.contains("function-formula")) run();
+  })
 );
-document.getElementById("rk4Toggle").addEventListener("change", renderPlot);
-document.getElementById("eulerToggle").addEventListener("change", renderPlot);
-document.getElementById("ieToggle").addEventListener("change", renderPlot);
-document.getElementById("t2Toggle").addEventListener("change", renderPlot);
+document.getElementById("rk4Toggle").addEventListener("change", renderPlotSafely);
+document.getElementById("eulerToggle").addEventListener("change", renderPlotSafely);
+document.getElementById("ieToggle").addEventListener("change", renderPlotSafely);
+document.getElementById("t2Toggle").addEventListener("change", renderPlotSafely);
 document.getElementById("pngBtn").addEventListener("click", exportPng);
 document.getElementById("csvBtn").addEventListener("click", () =>
   downloadCsv(state.rows, "euler-method"));
