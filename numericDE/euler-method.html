@@ -652,16 +652,20 @@ function drawPlot(rows, opts) {
   ctx.clearRect(0, 0, W, H);
 
   // Extra room keeps the 24 px tick labels and axis titles inside the canvas.
-  const padL = 50, padR = 20, padT = 20, padB = 42;
+  const padL = 80, padR = 20, padT = 20, padB = 42;
   const pw = W - padL - padR, ph = H - padT - padB;
 
-  // Scale from the numerical solution curves that are currently visible (the
-  // Euler data is always the reference when nothing else is shown, so the axes
-  // never disappear). Function graphs do not affect this automatic y-window.
-  const series = [rows];
+  // Scale from the numerical solution curves that are currently visible only:
+  // each method contributes to xmin/xmax/ymin/ymax only when its toggle is on
+  // (renderPlot passes null for hidden IE/Taylor/RK4 series). Function graphs
+  // do not affect this automatic y-window. If no method is selected at all,
+  // fall back to the Euler data so the axes still have a sensible window.
+  const series = [];
+  if (showEuler) series.push(rows);
   if (ieRows && ieRows.length > 1) series.push(ieRows);
   if (t2Rows && t2Rows.length > 1) series.push(t2Rows);
   if (rkRows && rkRows.length > 1) series.push(rkRows);
+  if (!series.length) series.push(rows);
   let xmin = Infinity, xmax = -Infinity, ymin = Infinity, ymax = -Infinity;
   for (const s of series) {
     for (const r of s) {
