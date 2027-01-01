@@ -135,6 +135,73 @@
   .legend { display: flex; flex-wrap: wrap; gap: 8px; }
   .legend-item { display: flex; align-items: center; gap: 5px; font-size: 12px; color: #475569; }
   .legend-swatch { width: 10px; height: 10px; border-radius: 50%; }
+  body[data-theme="dark"] {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --border: #334155;
+    --accent: #60a5fa;
+    --accent-dark: #93c5fd;
+    --danger: #f87171;
+    --canvas-bg: #0f172a;
+    --grid-color: #334155;
+    --axis-color: #cbd5e1;
+    --tick-color: #f1f5f9;
+    background: radial-gradient(circle at top left, #1e293b 0, transparent 35%), var(--bg);
+  }
+  body[data-theme="dark"] .field input,
+  body[data-theme="dark"] .field select,
+  body[data-theme="dark"] .constant-row input,
+  body[data-theme="dark"] .options-toggle {
+    background: #0f172a;
+    color: #f1f5f9;
+    border-color: #475569;
+  }
+  body[data-theme="dark"] .field input:disabled {
+    background: #1e293b;
+    color: #64748b;
+  }
+  body[data-theme="dark"] .checkbox,
+  body[data-theme="dark"] .legend-item,
+  body[data-theme="dark"] .help ul {
+    color: #cbd5e1;
+  }
+  body[data-theme="dark"] .btn {
+    background: #334155;
+    color: #f1f5f9;
+  }
+  body[data-theme="dark"] .btn:hover {
+    background: #475569;
+  }
+  body[data-theme="dark"] .btn.primary {
+    background: linear-gradient(135deg, #2563eb, #4f46e5);
+    color: #ffffff;
+  }
+  body[data-theme="dark"] .btn.primary:hover {
+    background: linear-gradient(135deg, #1d4ed8, #4338ca);
+  }
+  body[data-theme="dark"] .icon-btn {
+    color: #94a3b8;
+  }
+  body[data-theme="dark"] .icon-btn:hover {
+    background: #7f1d1d;
+    color: #fca5a5;
+  }
+  body[data-theme="dark"] .function-card {
+    background: #172033;
+  }
+  body[data-theme="dark"] .options-toggle:hover {
+    background: #334155;
+    border-color: #64748b;
+  }
+  body[data-theme="dark"] .help code {
+    background: #312e81;
+    color: #c7d2fe;
+  }
+  body[data-theme="dark"] .canvas-wrap {
+    background: var(--canvas-bg);
+  }
   @media (max-width: 1100px) {
     .layout { grid-template-columns: 1fr; }
     .graph-panel { position: static; }
@@ -151,7 +218,7 @@
   }
 </style>
 </head>
-<body>
+<body data-theme="light">
 <div class="app">
   <header class="topbar">
     <div class="brand">
@@ -177,6 +244,7 @@
           <label class="field">Grid x spacing<input id="gridX" type="number" step="any" min="0" value="1"></label>
           <label class="field">Grid y spacing<input id="gridY" type="number" step="any" min="0" value="1"></label>
         </div>
+        <label class="checkbox" style="margin-top:10px"><input id="themeToggle" type="checkbox"> Dark theme</label>
         <div id="windowError" class="error"></div>
         <button id="resetViewBtn" class="btn small" type="button" style="margin-top:10px">Reset view</button>
       </section>
@@ -634,6 +702,11 @@ function compileFormula(raw, context) {
     return String(rounded);
   }
 
+  function themeColor(variable, fallback) {
+    var value = getComputedStyle(document.body).getPropertyValue(variable).trim();
+    return value || fallback;
+  }
+
   function roundRect(context, x, y, w, h, r) {
     if (w < 2 * r) r = w / 2;
     if (h < 2 * r) r = h / 2;
@@ -658,8 +731,8 @@ function compileFormula(raw, context) {
       color: color,
       thickness: 4,
       dotted: false,
-      leftEndpoint: 'closed',
-      rightEndpoint: 'closed',
+      leftEndpoint: 'hidden',
+      rightEndpoint: 'hidden',
       optionsOpen: false
     };
     if (overrides) {
@@ -977,7 +1050,7 @@ function compileFormula(raw, context) {
 
   function renderGraph(targetCtx, width, height, compiledFunctions) {
     targetCtx.clearRect(0, 0, width, height);
-    targetCtx.fillStyle = '#ffffff';
+    targetCtx.fillStyle = themeColor('--canvas-bg', '#ffffff');
     targetCtx.fillRect(0, 0, width, height);
     var win = state.window;
     var grid = state.grid;
@@ -1000,7 +1073,7 @@ function compileFormula(raw, context) {
       return false;
     }
     context.save();
-    context.strokeStyle = '#e5e7eb';
+    context.strokeStyle = themeColor('--grid-color', '#e5e7eb');
     context.lineWidth = 2;
     var xStart = Math.ceil(win.xmin / grid.x - 1e-9);
     var xEnd = Math.floor(win.xmax / grid.x + 1e-9);
@@ -1030,7 +1103,7 @@ function compileFormula(raw, context) {
 
   function drawAxes(context, width, height, win, xToPx, yToPx) {
     context.save();
-    context.strokeStyle = '#334155';
+    context.strokeStyle = themeColor('--axis-color', '#334155');
     context.lineWidth = 1.5;
     if (win.ymin <= 0 && win.ymax >= 0) {
       var y = yToPx(0);
@@ -1083,8 +1156,8 @@ function compileFormula(raw, context) {
     yLabelX = Math.max(4, Math.min(width - 4, yLabelX));
 
     context.save();
-    context.font = '24px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
-    context.fillStyle = '#000000';
+    context.font = '28px system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif';
+    context.fillStyle = themeColor('--tick-color', '#000000');
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     for (var i = xStart; i <= xEnd; i++) {
@@ -1206,11 +1279,11 @@ function compileFormula(raw, context) {
     if (style === 'closed') {
       context.fillStyle = fn.color;
       context.fill();
-      context.strokeStyle = '#ffffff';
+      context.strokeStyle = themeColor('--canvas-bg', '#ffffff');
       context.lineWidth = 1.5;
       context.stroke();
     } else {
-      context.fillStyle = '#ffffff';
+      context.fillStyle = themeColor('--canvas-bg', '#ffffff');
       context.fill();
       context.strokeStyle = fn.color;
       context.lineWidth = 2;
@@ -1299,6 +1372,12 @@ function compileFormula(raw, context) {
       document.body.removeChild(a);
     }
   }
+
+  var themeToggle = document.getElementById('themeToggle');
+  themeToggle.addEventListener('change', function() {
+    document.body.setAttribute('data-theme', themeToggle.checked ? 'dark' : 'light');
+    updateGraph();
+  });
 
   // Window and grid inputs
   ['xmin', 'xmax', 'ymin', 'ymax', 'gridX', 'gridY'].forEach(function(id) {
