@@ -280,8 +280,17 @@
     overflow: hidden;
   }
   canvas { width: 100%; height: 100%; display: block; }
-  .table-wrap {
+  .result-table {
     margin-top: 16px;
+  }
+  .result-table h3 {
+    margin: 0;
+    font-size: .9rem;
+    color: var(--muted);
+  }
+  .result-table[hidden] { display: none; }
+  .table-wrap {
+    margin-top: 8px;
     max-height: 240px;
     overflow: auto;
     border: 1px solid var(--border);
@@ -409,11 +418,41 @@
     <h2>Results</h2>
     <div class="graph-wrap"><canvas id="plot"></canvas></div>
     <div class="legend" id="legend"></div>
-    <div class="table-wrap">
-      <table id="dataTable">
-        <thead><tr><th>step</th><th>x</th><th>y</th><th>f(x,y)</th></tr></thead>
-        <tbody></tbody>
-      </table>
+    <div class="result-table" id="eulerTable">
+      <h3>Euler</h3>
+      <div class="table-wrap">
+        <table id="dataTable">
+          <thead><tr><th>step</th><th>x</th><th>y</th><th>f(x,y)</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="result-table" id="ieTable" hidden>
+      <h3>Improved Euler (Heun)</h3>
+      <div class="table-wrap">
+        <table id="ieDataTable">
+          <thead><tr><th>step</th><th>x</th><th>y</th><th>f(x,y)</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="result-table" id="t2Table" hidden>
+      <h3>Taylor polynomial (degree 2)</h3>
+      <div class="table-wrap">
+        <table id="t2DataTable">
+          <thead><tr><th>step</th><th>x</th><th>y</th><th>f(x,y)</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="result-table" id="rk4Table" hidden>
+      <h3>RK4 (4th-order)</h3>
+      <div class="table-wrap">
+        <table id="rk4DataTable">
+          <thead><tr><th>step</th><th>x</th><th>y</th><th>f(x,y)</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
     </div>
   </div>
 </div>
@@ -560,8 +599,9 @@ function rk4(fn, x0, y0, h, n) {
   const rows = [];
   let x = x0, y = y0;
   for (let i = 0; i <= n; i++) {
-    rows.push({ i, x, y });
-    const k1 = h * fn(x, y);
+    const fval = fn(x, y);
+    rows.push({ i, x, y, f: fval });
+    const k1 = h * fval;
     const k2 = h * fn(x + h / 2, y + k1 / 2);
     const k3 = h * fn(x + h / 2, y + k2 / 2);
     const k4 = h * fn(x + h, y + k3);
@@ -883,9 +923,9 @@ function drawPlot(rows, opts) {
   `;
 }
 
-/* ---------- Table ---------- */
-function renderTable(rows) {
-  const tbody = document.querySelector("#dataTable tbody");
+/* ---------- Tables ---------- */
+function renderTable(rows, tableId) {
+  const tbody = document.getElementById(tableId).querySelector("tbody");
   const k = Math.max(1, Math.ceil(rows.length / 500)); // cap rows for performance
   let html = "";
   for (let i = 0; i < rows.length; i += k) {
@@ -894,6 +934,19 @@ function renderTable(rows) {
   }
   if (k > 1) html += `<tr><td colspan="4" style="text-align:center;color:var(--muted)">… ${rows.length} rows (showing every ${k}th) …</td></tr>`;
   tbody.innerHTML = html;
+}
+
+function renderTables(showEuler, ieRows, t2Rows, rkRows) {
+  const tables = [
+    { wrap: "eulerTable", table: "dataTable", selected: showEuler, rows: state.rows },
+    { wrap: "ieTable", table: "ieDataTable", selected: ieRows !== null, rows: ieRows },
+    { wrap: "t2Table", table: "t2DataTable", selected: t2Rows !== null, rows: t2Rows },
+    { wrap: "rk4Table", table: "rk4DataTable", selected: rkRows !== null, rows: rkRows }
+  ];
+  for (const item of tables) {
+    document.getElementById(item.wrap).hidden = !item.selected;
+    if (item.selected) renderTable(item.rows, item.table);
+  }
 }
 
 /* ---------- Main ---------- */
@@ -917,7 +970,6 @@ function run() {
 
     state = { fn, x0, y0, h, n, rows };
     renderPlot();
-    renderTable(rows);
     status.textContent = `✔ ${n} step(s) completed → (x = ${fmt(last.x)}, y = ${fmt(last.y)})`;
     status.className = "status ok";
   } catch (err) {
@@ -938,6 +990,7 @@ function renderPlot() {
   const t2Rows = showT2 ? taylor2(state.fn, state.x0, state.y0, state.h, state.n) : null;
   const rkRows = showRk ? rk4(state.fn, state.x0, state.y0, state.h, state.n) : null;
   drawPlot(state.rows, { showEuler, ieRows, t2Rows, rkRows, functionGraphs });
+  renderTables(showEuler, ieRows, t2Rows, rkRows);
 }
 
 function renderPlotSafely() {
@@ -1144,8 +1197,7 @@ document.getElementById("csvRkBtn").addEventListener("click", () =>
   downloadCsv(rk4(state.fn, state.x0, state.y0, state.h, state.n), "rk4-method"));
 window.addEventListener("resize", () => {
   // Redraw on resize if we already have data (cheap: rerun current inputs only if valid)
-  const tbody = document.querySelector("#dataTable tbody");
-  if (tbody.rows.length) run();
+  if (state) run();
 });
 updateThemeToggle();
 run(); // initial example: y' = x - y, (0, 1), h = 0.1, n = 50
